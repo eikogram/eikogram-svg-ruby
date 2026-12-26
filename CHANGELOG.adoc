@@ -4,6 +4,25 @@ All notable changes to `eikogram-svg` will be documented in this file.
 
 == [Unreleased]
 
+== [0.14.5] — 2026-12-27
+
+=== Fixed
+
+* The `x64-mingw-ucrt` platform gem no longer segfaults on the first
+  `thread_local` access (#207): rustc 1.101 emits the TLS offset as a
+  `lea` with a SECREL relocation that GNU ld 2.42 also base-relocated, so
+  under ASLR the loader added the image delta to the displacement. The
+  cross-build now uses the binutils 2.45 mingw toolchain (#213).
+
+=== Changed
+
+* The vendored `claricle-ffi` cdylib is built from claricle 0.4.2,
+  eikogram-svg 0.2.2 and eikogram 0.1.2 (#196): the hub convert C ABI
+  (`claricle_v1_*`, #194) and the gradient/alpha paint vocabulary behind
+  the `gradients` feature (#199).
+
+== [0.14.4] — 2026-12-26
+
 === Fixed
 
 * Ractor safety, the deep audit after the Context migration (#198):

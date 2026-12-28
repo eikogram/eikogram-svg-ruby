@@ -6,5 +6,5 @@ publish = false
 description = "The claricle/emf#88 byte-parity acceptance harness: EMF -> eikogram-emf (eikogram ToDrawing projection) -> eikogram-svg (eikogram projection) -> bytes, compared file-by-file against the Ruby renderer"
 
 [dev-dependencies]
-eikogram-svg = { path = "../eikogram-svg" }
+eikogram-svg = { version = "0.2.2" }
 eikogram-emf = "0.1.0"

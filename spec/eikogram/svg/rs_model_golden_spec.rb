@@ -4,8 +4,8 @@
 # drift from the Ruby producer: every golden must still equal what the
 # eikogram-svg writer produces today — Leptris::XML.parse(content).root.to_xml.
 #
-# The Rust side of the same contract is vectory-rs/crates/eikogram-svg/tests/
-# roundtrip_corpus.rs (cargo test), which asserts the Rust serializer
+# The Rust side of the same contract is eikogram/eikogram-svg-rs's
+# tests/roundtrip_corpus.rs (cargo test), which asserts the Rust serializer
 # reproduces these bytes byte-for-byte.
 
 require "leptris"

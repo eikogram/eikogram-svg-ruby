@@ -12,24 +12,48 @@ require "rubygems/package"
 # and package it. The Ruby (source) gem never carries binaries: the
 # gemspec rejects them unless EIKOGRAM_SVG_VENDOR_CDYLIB=1, which only these
 # tasks set the vendored file under.
+#
+# The table is the fleet's ten native platforms — the set the super-model
+# gems (eikogram-ruby, eikopixel-ruby, eikomatrix-ruby) build in their
+# release.yml — so a host that resolves one eiko* platform gem resolves
+# eikogram-svg's too. Each entry is the gem platform (the file name suffix),
+# the `rake native:<platform>` task name and rb-sys-dock's --platform value
+# (RUBY_TARGET inside the container). The lane that builds and smokes them is
+# .github/workflows/cross-gem.yml.
 PLATFORM_GEMS = %w[
   x86_64-linux-gnu
   aarch64-linux-gnu
+  arm-linux-gnu
+  x86_64-linux-musl
+  aarch64-linux-musl
+  arm-linux-musl
   x86_64-darwin
   arm64-darwin
   x64-mingw-ucrt
+  aarch64-mingw-ucrt
 ].freeze
 
 REPO_ROOT = File.expand_path("..", __dir__) # the repository root (rakelib/..)
 RUST_ROOT = File.join(REPO_ROOT, "vectory-rs") # the in-repo Rust workspace
 FFI_BASENAME = "claricle_ffi"
 
-def vendor_cdylib(plat)
-  alias_data = RbSys::ToolchainInfo::DATA.values.find { |d| Array(d["aliases"]).include?(plat) }
-  data = RbSys::ToolchainInfo::DATA[plat] || alias_data
+# rb_sys's own toolchain entry for a gem platform: the triple lives there, so
+# the table above never repeats it. The table keys the glibc Linux triples
+# without the libc suffix (x86_64-linux, aarch64-linux, arm-linux) and lists
+# the two 64-bit `-gnu` spellings as aliases — but not arm-linux-gnu, the
+# fleet's gem-platform spelling — so the suffix is stripped the way the
+# cross-gem action maps a gem platform to its dock image platform.
+def toolchain_data(plat)
+  data = RbSys::ToolchainInfo::DATA[plat] ||
+         RbSys::ToolchainInfo::DATA.values.find { |d| Array(d["aliases"]).include?(plat) } ||
+         RbSys::ToolchainInfo::DATA[plat.sub(/-gnu\z/, "")]
   raise "no rb_sys toolchain data for #{plat}" unless data
 
-  triple = data.fetch("rust-target")
+  data
+end
+
+def vendor_cdylib(plat)
+  triple = toolchain_data(plat).fetch("rust-target")
   target_dir = ENV["CARGO_TARGET_DIR"] || File.join(RUST_ROOT, "target")
 
   sh "cargo", "build", "--release", "-p", "claricle-ffi", "--target", triple, chdir: RUST_ROOT

@@ -4,6 +4,26 @@ All notable changes to `eikogram-svg` will be documented in this file.
 
 == [Unreleased]
 
+=== Changed
+
+* The cross-gem lane builds and smokes the fleet's ten native platforms
+  instead of five: `x86_64-linux-gnu`, `aarch64-linux-gnu`,
+  `arm-linux-gnu`, `x86_64-linux-musl`, `aarch64-linux-musl`,
+  `arm-linux-musl`, `x86_64-darwin`, `arm64-darwin`, `x64-mingw-ucrt` and
+  `aarch64-mingw-ucrt` (#109). `arm-linux-gnu` joins `rakelib/native.rake`'s
+  table through rb_sys's `arm-linux` toolchain entry (its aliases list only
+  the two 64-bit `-gnu` spellings), and the declared Ruby set per platform
+  follows the super-model gems' release lane: `3.4,4.1`, with 4.1 left out on
+  the two mingw platforms. The platform gem itself is unchanged — the
+  vendored claricle-ffi cdylib is Ruby-ABI-independent.
+* Every platform has a smoke row, and the procedure is one script
+  (`scripts/smoke_installed_gem.sh`) for all ten: the musl platforms smoke
+  inside an alpine container (no glibc host loads a musl cdylib), the 32-bit
+  ARM platforms inside a QEMU-emulated container (there is no armv7 runner),
+  and `aarch64-mingw-ucrt` on the arm64 Windows runner. The mingw ARM64 row
+  proves the byte-exact roundtrip alone: canon needs nokogiri, which ships no
+  `aarch64-mingw-ucrt` gem.
+
 == [0.14.5] — 2026-12-27
 
 === Fixed

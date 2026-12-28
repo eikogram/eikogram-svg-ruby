@@ -375,16 +375,24 @@ fn convert_to_pdf(bytes: &[u8], from: Format) -> Result<(Vec<u8>, LossReport), E
 /// Legacy EPS comments may contain arbitrary bytes. Keep program text
 /// strict, including percent signs inside escaped or nested literal strings.
 fn postscript_source(bytes: &[u8]) -> Result<Cow<'_, str>, Error> {
-    if let Ok(source) = std::str::from_utf8(bytes) {
-        return Ok(Cow::Borrowed(source));
+    if !bytes.contains(&b'\r') {
+        if let Ok(source) = std::str::from_utf8(bytes) {
+            return Ok(Cow::Borrowed(source));
+        }
     }
     let mut source = bytes.to_vec();
     let mut depth = 0;
     let mut escaped = false;
     let mut comment = false;
-    for byte in &mut source {
+    for (index, byte) in source.iter_mut().enumerate() {
         match *byte {
-            b'\r' | b'\n' if comment => comment = false,
+            b'\r' | b'\n' if comment => {
+                // The PostScript lexer scans comments up to LF only.
+                if *byte == b'\r' && bytes.get(index + 1) != Some(&b'\n') {
+                    *byte = b'\n';
+                }
+                comment = false;
+            }
             _ if comment => {
                 if !byte.is_ascii() {
                     *byte = b'?';

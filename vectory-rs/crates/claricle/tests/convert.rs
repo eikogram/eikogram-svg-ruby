@@ -430,6 +430,28 @@ fn postscript_pdf_accepts_an_implicit_page_and_legacy_title_bytes() {
 }
 
 #[test]
+fn carriage_return_terminated_eps_comments_preserve_the_drawing() {
+    for title in [b"caf\xe9".as_slice(), b"cafe"] {
+        let mut eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%Title: ".to_vec();
+        eps.extend_from_slice(title);
+        eps.extend_from_slice(b"\n%%BoundingBox: 0 0 100 100\n10 20 moveto 40 50 lineto stroke\n");
+        let render = |input: &[u8]| {
+            let (pdf, report) = convert(input, Format::Ps, Format::Pdf).unwrap();
+            let document = eikogram_pdf::parse(&pdf).unwrap();
+            (document.pages()[0].content_bytes().unwrap(), report)
+        };
+        let (drawing, loss) = render(&eps);
+        assert!(drawing.split(u8::is_ascii_whitespace).any(|op| op == b"S"));
+        for byte in &mut eps {
+            if *byte == b'\n' {
+                *byte = b'\r';
+            }
+        }
+        assert_eq!(render(&eps), (drawing, loss));
+    }
+}
+
+#[test]
 fn postscript_pdf_rejects_invalid_program_bytes_and_parse_errors() {
     for source in [
         b"\xff".as_slice(),

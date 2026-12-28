@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Other
 
 - Release
+- Release
+- Add the hub convert C ABI (claricle_v1_*) ([#194](https://github.com/eikogram/eikogram-svg-ruby/pull/194))
+
+### Other
+
+- Release
 - Add the hub convert C ABI (claricle_v1_*) ([#194](https://github.com/eikogram/eikogram-svg-ruby/pull/194))
 
 ### Other

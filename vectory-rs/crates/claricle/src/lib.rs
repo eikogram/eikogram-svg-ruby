@@ -78,9 +78,9 @@
 //!   only and is not a hub input; `qr -> svg` emits the hub's standard SVG
 //!   through the drawing model.
 //!
-//! All implemented pairs are faithful-or-loud: a projection that cannot run
-//! without loss answers [`Error::Projection`] carrying the [`LossReport`],
-//! never a silent drop. Same-format pairs are not conversions and answer
+//! EMF and PS/EPS to PDF return the document with any projection losses.
+//! Other lossy vector projections answer [`Error::Projection`] carrying
+//! the [`LossReport`]. Same-format pairs are not conversions and answer
 //! [`Error::Unsupported`].
 //!
 //! The table marks the pairs wired in the hub; each pair is faithful when
@@ -103,7 +103,7 @@
 //! * `svg -> ps` — the SVG ingest carries device-space paint and shape
 //!   provenance the PostScript lowering refuses (`run-device-paint`,
 //!   `shape-approximated`, `empty-paint`); `emf -> ps` splits a combined
-//!   fill/stroke run (`paint-split`); every `ps` source pair answers the
+//!   fill/stroke run (`paint-split`); non-PDF `ps` source pairs answer the
 //!   projection loss for content it does not model (`operator-unsupported`,
 //!   `color-space-cmyk`, `fill-rule`, `page-multiple`);
 //! * every vector -> raster pair — content the rasterizer does not model
@@ -111,6 +111,7 @@
 //!   answers the rasterizer's loss code (`text`, `image`, `pattern-fill`,
 //!   `hatch-fill`, `clip-from-path`).
 
+use std::borrow::Cow;
 use std::fmt;
 
 use eikomatrix_qr::QrMatrix;
@@ -268,6 +269,9 @@ pub fn convert(bytes: &[u8], from: Format, to: Format) -> Result<(Vec<u8>, LossR
     if from == to {
         return Err(Error::Unsupported { from, to });
     }
+    if to == Format::Pdf && matches!(from, Format::Emf | Format::Ps) {
+        return convert_to_pdf(bytes, from);
+    }
     if from.has_drawing_projection() && to.has_drawing_projection() {
         let drawing = drawing_from(bytes, from)?;
         return drawing_to(&drawing, to);
@@ -336,6 +340,71 @@ fn vector_to_raster(
 // ---------------------------------------------------------------------------
 // The vector lane: bytes -> Drawing -> bytes.
 // ---------------------------------------------------------------------------
+
+/// Keep the drawing and both reports when a projection can still produce a PDF.
+fn convert_to_pdf(bytes: &[u8], from: Format) -> Result<(Vec<u8>, LossReport), Error> {
+    let (drawing, mut loss) = if from == Format::Ps {
+        let source = postscript_source(bytes)?;
+        let mut document =
+            eikogram_postscript::Document::parse(&source).map_err(|error| Error::Projection {
+                loss: LossReport::loss("parse", error.to_string()),
+            })?;
+        // The parser already flushes pending drawing ops at EOF. A bare
+        // PostScript program can also finish without painting anything.
+        if document.pages.is_empty() && !source.trim().is_empty() {
+            document
+                .pages
+                .push(eikogram_postscript::Page::new(Vec::new()));
+        }
+        let projected = eikogram_postscript::document_to_drawing(&document)
+            .map_err(|loss| Error::Projection { loss })?;
+        (projected.drawing, projected.loss)
+    } else {
+        (drawing_from(bytes, from)?, LossReport::faithful())
+    };
+    let lowered =
+        eikogram_pdf::drawing_to_document(&drawing).map_err(|loss| Error::Projection { loss })?;
+    loss.merge(lowered.loss);
+    let pdf = eikogram_pdf::writer::write(&lowered.document).map_err(|error| Error::Serialize {
+        format: Format::Pdf,
+        detail: error.to_string(),
+    })?;
+    Ok((pdf, loss))
+}
+
+/// Legacy EPS comments may contain arbitrary bytes. Keep program text
+/// strict, including percent signs inside escaped or nested literal strings.
+fn postscript_source(bytes: &[u8]) -> Result<Cow<'_, str>, Error> {
+    if let Ok(source) = std::str::from_utf8(bytes) {
+        return Ok(Cow::Borrowed(source));
+    }
+    let mut source = bytes.to_vec();
+    let mut depth = 0;
+    let mut escaped = false;
+    let mut comment = false;
+    for byte in &mut source {
+        match *byte {
+            b'\r' | b'\n' if comment => comment = false,
+            _ if comment => {
+                if !byte.is_ascii() {
+                    *byte = b'?';
+                }
+            }
+            _ if escaped => escaped = false,
+            b'\\' if depth > 0 => escaped = true,
+            b'(' => depth += 1,
+            b')' if depth > 0 => depth -= 1,
+            b'%' if depth == 0 => comment = true,
+            _ => {}
+        }
+    }
+    String::from_utf8(source)
+        .map(Cow::Owned)
+        .map_err(|error| Error::Decode {
+            format: Format::Ps,
+            detail: format!("input is not UTF-8: {error}"),
+        })
+}
 
 /// Decodes `bytes` as `format` and projects it into an Eikogram Drawing
 /// through the format model's [`ToDrawing`] impl.

@@ -402,6 +402,19 @@ mod tests {
     }
 
     #[test]
+    fn postscript_pdf_returns_bytes_and_detailed_losses_together() {
+        let ps = b"%!PS\n/size 10 def\n0 0 moveto 10 10 lineto stroke\n";
+        let (status, bytes, meta) = run_convert(ps, 4, 3);
+        assert_eq!(status, STATUS_OK);
+        assert!(bytes.starts_with(b"%PDF-"));
+        let meta: serde_json::Value = serde_json::from_slice(&meta).unwrap();
+        assert!(meta["loss"].as_array().unwrap().iter().any(|entry| {
+            entry["code"] == "operator-unsupported"
+                && entry["detail"].as_str().unwrap().contains("def")
+        }));
+    }
+
+    #[test]
     fn conversion_path_reports_projection_loss() {
         // SVG with a text element: the rasterizer does not model text runs,
         // so the hub answers a loud projection loss.

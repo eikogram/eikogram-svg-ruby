@@ -1,19 +1,18 @@
-# The vectory-rs workspace — the claricle vector format models and
-# super-models (issue eikogram/eikogram-svg-ruby#143; architecture ruling
-# claricle/claricle#125).
+# The vectory-rs workspace — the claricle hub and the format-model
+# acceptance harnesses (issue eikogram/eikogram-svg-ruby#143; architecture
+# ruling claricle/claricle#125).
 #
 # In-repo workspace (the emf-rs precedent): lives under vectory-rs/ inside the
-# eikogram-svg repository. Publication: release-plz (release-pr on push to main,
-# crates.io Trusted Publishing).
+# eikogram-svg repository.
+#
+# The eikogram super-model and the eikogram-svg format model moved to their
+# own repositories (eikogram/eikogram-svg-ruby#192) and are consumed here as
+# crates.io dependencies:
+#   eikogram        — https://github.com/eikogram/eikogram-rs (crates.io 0.1.2)
+#   eikogram-svg    — https://github.com/eikogram/eikogram-svg-rs (crates.io 0.2.2)
+# Both publish via their own release.yml (crates.io Trusted Publishing).
 #
 # Crates:
-#   eikogram        — the Eikogram Drawing Model (EKM), the format-free
-#                     vector drawing super-model; owns the projection traits
-#                     (ToDrawing / FromDrawing) and LossReport
-#                     (eikogram/eikogram-svg-ruby#102)
-#   eikogram-svg    — the SVG format model: byte-faithful decode + serialize
-#                     and the vector-manipulation engine; owns its eikogram
-#                     projection (eikogram/eikogram-svg-ruby#97)
 #   claricle        — the hub: the unified conversion entry point
 #                     (claricle::convert); composes the vector format
 #                     projections (SVG, EMF, CGM, PDF) through eikogram and
@@ -31,8 +30,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/eikogram",
-    "crates/eikogram-svg",
     "crates/claricle",
     "crates/emf88-parity",
     "crates/emf90-parity",
@@ -40,9 +37,6 @@ members = [
     "crates/eikogram-cli",
 ]
 
-# eikogram-emf (crates.io) depends on the eikogram super-model from the
-# registry; patch that dependency onto the workspace's path crate so one
-# eikogram::Drawing type flows through both format models instead of two
-# distinct packages with the same name.
-[patch.crates-io]
-eikogram = { path = "crates/eikogram" }
+# eikogram and eikogram-svg are consumed from crates.io (published from
+# eikogram-rs / eikogram-svg-rs); the registry unifies one eikogram::Drawing
+# through all the format models (eikogram-emf declares eikogram ^0.1.0).

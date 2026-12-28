@@ -78,18 +78,17 @@
 //!   only and is not a hub input; `qr -> svg` emits the hub's standard SVG
 //!   through the drawing model.
 //!
-//! EMF and PS/EPS to PDF return the document with any projection losses.
-//! Other lossy vector projections answer [`Error::Projection`] carrying
-//! the [`LossReport`]. Same-format pairs are not conversions and answer
+//! PS/EPS input and PDF output carry recoverable losses in the [`LossReport`]
+//! alongside the converted bytes. Failed projections answer [`Error::Projection`].
+//! Same-format pairs answer
 //! [`Error::Unsupported`].
 //!
 //! The table marks the pairs wired in the hub; each pair is faithful when
 //! the source drawing carries only what the target can express. With the
-//! published projections some pairs are loud for ordinary content:
+//! published projections some pairs report losses for ordinary content:
 //!
-//! * `svg -> cgm` and `svg -> pdf` — the SVG ingest carries device-space
-//!   fields and provenance payloads the CGM/PDF lowerings refuse
-//!   (`cgm-lower-draw-field`, `run-device-paint`);
+//! * `svg -> cgm` refuses device-space fields (`cgm-lower-draw-field`).
+//!   `svg -> pdf` reports omitted device paint (`run-device-paint`);
 //! * `emf -> cgm` — the EMF projection carries stroke line style
 //!   (`cgm-lower-line-style`), as does a PDF page with stroke state
 //!   (`pdf -> cgm` for stroked content);
@@ -103,8 +102,8 @@
 //! * `svg -> ps` — the SVG ingest carries device-space paint and shape
 //!   provenance the PostScript lowering refuses (`run-device-paint`,
 //!   `shape-approximated`, `empty-paint`); `emf -> ps` splits a combined
-//!   fill/stroke run (`paint-split`); non-PDF `ps` source pairs answer the
-//!   projection loss for content it does not model (`operator-unsupported`,
+//!   fill/stroke run (`paint-split`); `ps` sources report losses for content
+//!   the drawing does not model (`operator-unsupported`,
 //!   `color-space-cmyk`, `fill-rule`, `page-multiple`);
 //! * every vector -> raster pair — content the rasterizer does not model
 //!   (text runs, embedded images, pattern and hatch fills, `clip-from-path`)
@@ -269,19 +268,21 @@ pub fn convert(bytes: &[u8], from: Format, to: Format) -> Result<(Vec<u8>, LossR
     if from == to {
         return Err(Error::Unsupported { from, to });
     }
-    if to == Format::Pdf && matches!(from, Format::Emf | Format::Ps) {
-        return convert_to_pdf(bytes, from);
-    }
-    if from.has_drawing_projection() && to.has_drawing_projection() {
-        let drawing = drawing_from(bytes, from)?;
-        return drawing_to(&drawing, to);
+    if from.has_drawing_projection() && (to.has_drawing_projection() || to.has_surface_projection())
+    {
+        let mut loss = LossReport::faithful();
+        let drawing = drawing_from(bytes, from, &mut loss)?;
+        let (output, target_loss) = if to.has_surface_projection() {
+            vector_to_raster(&drawing, to)?
+        } else {
+            drawing_to(&drawing, to)?
+        };
+        loss.merge(target_loss);
+        return Ok((output, loss));
     }
     if from.has_surface_projection() && to.has_surface_projection() {
         let surface = surface_from(bytes, from)?;
         return surface_to(&surface, to);
-    }
-    if from.has_drawing_projection() && to.has_surface_projection() {
-        return vector_to_raster(bytes, from, to);
     }
     if from.has_matrix_projection() || to.has_matrix_projection() {
         return matrix_convert(bytes, from, to);
@@ -321,18 +322,13 @@ pub fn supports(from: Format, to: Format) -> bool {
 // The rasterization lane: bytes -> Drawing -> Surface -> bytes.
 // ---------------------------------------------------------------------------
 
-/// Decodes a drawing-projected vector source and rasterizes it through the
+/// Rasterizes the projected drawing through the
 /// `eikogram` rasterization lane (`eikogram::raster::rasterize`) into the
 /// target surface-projected format. A rasterizer [`LossReport`] is answered
 /// as [`Error::Projection`], never a silent drop.
-fn vector_to_raster(
-    bytes: &[u8],
-    from: Format,
-    to: Format,
-) -> Result<(Vec<u8>, LossReport), Error> {
-    let drawing = drawing_from(bytes, from)?;
+fn vector_to_raster(drawing: &Drawing, to: Format) -> Result<(Vec<u8>, LossReport), Error> {
     let options = eikogram::raster::RasterOptions::default();
-    let surface = eikogram::raster::rasterize(&drawing, &options)
+    let surface = eikogram::raster::rasterize(drawing, &options)
         .map_err(|loss| Error::Projection { loss })?;
     surface_to(&surface, to)
 }
@@ -341,40 +337,31 @@ fn vector_to_raster(
 // The vector lane: bytes -> Drawing -> bytes.
 // ---------------------------------------------------------------------------
 
-/// Keep the drawing and both reports when a projection can still produce a PDF.
-fn convert_to_pdf(bytes: &[u8], from: Format) -> Result<(Vec<u8>, LossReport), Error> {
-    let (drawing, mut loss) = if from == Format::Ps {
-        let source = postscript_source(bytes)?;
-        let mut document =
-            eikogram_postscript::Document::parse(&source).map_err(|error| Error::Projection {
-                loss: LossReport::loss("parse", error.to_string()),
-            })?;
-        // The parser already flushes pending drawing ops at EOF. A bare
-        // PostScript program can also finish without painting anything.
-        if document.pages.is_empty() && !source.trim().is_empty() {
-            document
-                .pages
-                .push(eikogram_postscript::Page::new(Vec::new()));
-        }
-        let projected = eikogram_postscript::document_to_drawing(&document)
-            .map_err(|loss| Error::Projection { loss })?;
-        (projected.drawing, projected.loss)
-    } else {
-        (drawing_from(bytes, from)?, LossReport::faithful())
+/// DOS EPS stores the program offset and length before its binary previews.
+fn eps_program(bytes: &[u8]) -> Result<&[u8], Error> {
+    if !bytes.starts_with(b"\xC5\xD0\xD3\xC6") {
+        return Ok(bytes);
+    }
+    let invalid_header = || Error::Decode {
+        format: Format::Ps,
+        detail: "invalid binary EPS program offset or length".into(),
     };
-    let lowered =
-        eikogram_pdf::drawing_to_document(&drawing).map_err(|loss| Error::Projection { loss })?;
-    loss.merge(lowered.loss);
-    let pdf = eikogram_pdf::writer::write(&lowered.document).map_err(|error| Error::Serialize {
-        format: Format::Pdf,
-        detail: error.to_string(),
-    })?;
-    Ok((pdf, loss))
+    let header = bytes.get(..30).ok_or_else(invalid_header)?;
+    let offset = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
+    let length = u32::from_le_bytes(header[8..12].try_into().unwrap()) as usize;
+    if offset < header.len() || length == 0 {
+        return Err(invalid_header());
+    }
+    bytes
+        .get(offset..)
+        .and_then(|data| data.get(..length))
+        .ok_or_else(invalid_header)
 }
 
 /// Legacy EPS comments may contain arbitrary bytes. Keep program text
 /// strict, including percent signs inside escaped or nested literal strings.
 fn postscript_source(bytes: &[u8]) -> Result<Cow<'_, str>, Error> {
+    let bytes = eps_program(bytes)?;
     if !bytes.contains(&b'\r') {
         if let Ok(source) = std::str::from_utf8(bytes) {
             return Ok(Cow::Borrowed(source));
@@ -416,7 +403,7 @@ fn postscript_source(bytes: &[u8]) -> Result<Cow<'_, str>, Error> {
 
 /// Decodes `bytes` as `format` and projects it into an Eikogram Drawing
 /// through the format model's [`ToDrawing`] impl.
-fn drawing_from(bytes: &[u8], format: Format) -> Result<Drawing, Error> {
+fn drawing_from(bytes: &[u8], format: Format, loss: &mut LossReport) -> Result<Drawing, Error> {
     match format {
         Format::Svg => {
             let source = std::str::from_utf8(bytes).map_err(|error| Error::Decode {
@@ -453,19 +440,22 @@ fn drawing_from(bytes: &[u8], format: Format) -> Result<Drawing, Error> {
                 .map_err(|loss| Error::Projection { loss })
         }
         Format::Ps => {
-            let source = std::str::from_utf8(bytes).map_err(|error| Error::Decode {
-                format,
-                detail: format!("input is not UTF-8: {error}"),
-            })?;
-            let projected = eikogram_postscript::postscript_to_drawing(source)
-                .map_err(|loss| Error::Projection { loss })?;
-            if projected.loss.is_faithful() {
-                Ok(projected.drawing)
-            } else {
-                Err(Error::Projection {
-                    loss: projected.loss,
-                })
+            let source = postscript_source(bytes)?;
+            let mut document =
+                eikogram_postscript::Document::parse(&source).map_err(|error| Error::Decode {
+                    format,
+                    detail: error.to_string(),
+                })?;
+            // A nonempty program may finish without painting its implicit page.
+            if document.pages.is_empty() && !source.trim().is_empty() {
+                document
+                    .pages
+                    .push(eikogram_postscript::Page::new(Vec::new()));
             }
+            let projected = eikogram_postscript::document_to_drawing(&document)
+                .map_err(|loss| Error::Projection { loss })?;
+            loss.merge(projected.loss);
+            Ok(projected.drawing)
         }
         Format::Png | Format::Dib | Format::Qr => Err(Error::Unsupported {
             from: format,
@@ -520,9 +510,15 @@ fn drawing_to(drawing: &Drawing, format: Format) -> Result<(Vec<u8>, LossReport)
             Ok((document.to_bytes().to_vec(), LossReport::faithful()))
         }
         Format::Pdf => {
-            let document = eikogram_pdf::Document::from_drawing(drawing)
+            let lowered = eikogram_pdf::drawing_to_document(drawing)
                 .map_err(|loss| Error::Projection { loss })?;
-            Ok((eikogram_pdf::to_bytes(&document), LossReport::faithful()))
+            let pdf = eikogram_pdf::writer::write(&lowered.document).map_err(|error| {
+                Error::Serialize {
+                    format,
+                    detail: error.to_string(),
+                }
+            })?;
+            Ok((pdf, lowered.loss))
         }
         Format::Ps => {
             let bytes = eikogram_postscript::drawing_to_postscript(drawing)
@@ -631,8 +627,11 @@ fn matrix_convert(bytes: &[u8], from: Format, to: Format) -> Result<(Vec<u8>, Lo
     if !has_any_projection(from) || !has_any_projection(to) {
         return Err(Error::Unsupported { from, to });
     }
-    let matrix = matrix_from(bytes, from)?;
-    matrix_to(&matrix, to)
+    let mut loss = LossReport::faithful();
+    let matrix = matrix_from(bytes, from, &mut loss)?;
+    let (output, target_loss) = matrix_to(&matrix, to)?;
+    loss.merge(target_loss);
+    Ok((output, loss))
 }
 
 /// Decodes `bytes` as `format` and projects it into a [`QrMatrix`]:
@@ -640,7 +639,7 @@ fn matrix_convert(bytes: &[u8], from: Format, to: Format) -> Result<(Vec<u8>, Lo
 /// vector format through its drawing projection and
 /// [`QrMatrix::from_drawing`]; a raster format through its surface
 /// projection and `eikomatrix_qr::from_surface`.
-fn matrix_from(bytes: &[u8], format: Format) -> Result<QrMatrix, Error> {
+fn matrix_from(bytes: &[u8], format: Format, loss: &mut LossReport) -> Result<QrMatrix, Error> {
     match format {
         Format::Qr => {
             let png = eikopixel_png::Png::decode(bytes).map_err(|error| Error::Decode {
@@ -655,7 +654,7 @@ fn matrix_from(bytes: &[u8], format: Format) -> Result<QrMatrix, Error> {
             })
         }
         Format::Svg | Format::Emf | Format::Cgm | Format::Pdf | Format::Ps => {
-            let drawing = drawing_from(bytes, format)?;
+            let drawing = drawing_from(bytes, format, loss)?;
             QrMatrix::from_drawing(&drawing).map_err(|loss| Error::Projection { loss })
         }
         Format::Png | Format::Dib => {

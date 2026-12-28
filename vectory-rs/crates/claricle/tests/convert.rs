@@ -57,8 +57,7 @@ const SIMPLE_PS: &str = concat!(
     "showpage\n",
 );
 
-/// A lossy PostScript page: `shfill` has no drawing-model form, so the
-/// projection answers a loud loss report (`operator-unsupported`).
+/// A lossy PostScript page with only an unsupported shading operator.
 const LOSSY_PS: &str = concat!(
     "%!PS-Adobe-3.0\n",
     "%%BoundingBox: 0 0 100 100\n",
@@ -214,16 +213,12 @@ fn cgm_clear_text_input_projects_through_the_hub() {
             assert!(svg.contains("<svg"), "{svg}");
         }
     }
-    // The sample's circle cannot lower to PDF faithfully (approximated as
-    // cubic Beziers): the hub answers with the loud loss report.
-    let error = match convert(CLEAR_TEXT_CGM.as_bytes(), Format::Cgm, Format::Pdf) {
-        Ok((output, report)) => panic!(
-            "clear-text CGM -> PDF must be loud for a circle, got {} bytes, report {report}",
-            output.len()
-        ),
-        Err(error) => error,
-    };
-    loud_loss(error, "shape-approximated");
+    let (pdf, report) = convert(CLEAR_TEXT_CGM.as_bytes(), Format::Cgm, Format::Pdf).unwrap();
+    assert_eq!(eikogram_pdf::parse(&pdf).unwrap().pages().len(), 1);
+    assert!(report
+        .entries()
+        .iter()
+        .any(|entry| entry.code == "shape-approximated"));
 }
 
 #[test]
@@ -275,12 +270,18 @@ fn every_ordered_vector_pair_is_faithful_or_loud() {
         }
     }
 
+    let (pdf, report) = convert(sample(Format::Svg), Format::Svg, Format::Pdf).unwrap();
+    assert_eq!(eikogram_pdf::parse(&pdf).unwrap().pages().len(), 1);
+    assert!(report
+        .entries()
+        .iter()
+        .any(|entry| entry.code == "run-device-paint"));
+
     // Loud pairs: the published projection refuses what it cannot carry and
     // names the loss.
     for (from, to, code) in [
-        // The SVG ingest carries device-space fields CGM/PDF/PS cannot express.
+        // The SVG ingest carries device-space fields CGM/PS cannot express.
         (Format::Svg, Format::Cgm, "cgm-lower-draw-field"),
-        (Format::Svg, Format::Pdf, "run-device-paint"),
         (Format::Svg, Format::Ps, "run-device-paint"),
         // The EMF projection always carries stroke line style; CGM cannot,
         // and PostScript splits a combined fill/stroke run.
@@ -463,7 +464,13 @@ fn postscript_pdf_rejects_invalid_program_bytes_and_parse_errors() {
             Err(Error::Decode { .. })
         ));
     }
-    loud_loss(convert(b")", Format::Ps, Format::Pdf).unwrap_err(), "parse");
+    assert!(matches!(
+        convert(b")", Format::Ps, Format::Pdf),
+        Err(Error::Decode {
+            format: Format::Ps,
+            ..
+        })
+    ));
     loud_loss(
         convert(b"", Format::Ps, Format::Pdf).unwrap_err(),
         "no-pages",
@@ -471,15 +478,46 @@ fn postscript_pdf_rejects_invalid_program_bytes_and_parse_errors() {
 }
 
 #[test]
-fn lossy_postscript_input_is_loud_not_silent() {
+fn lossy_postscript_keeps_the_projectable_content() {
+    let program = SIMPLE_PS.replace("showpage", "0 0 100 100 shfill\nshowpage");
     for target in [Format::Svg, Format::Png] {
-        let error = convert(LOSSY_PS.as_bytes(), Format::Ps, target)
-            .expect_err("shfill cannot project faithfully");
-        loud_loss(error, "operator-unsupported");
+        let (blank, report) = convert(LOSSY_PS.as_bytes(), Format::Ps, target).unwrap();
+        assert!(!blank.is_empty());
+        assert!(report
+            .entries()
+            .iter()
+            .any(|entry| entry.code == "operator-unsupported"));
+        let (output, report) = convert(program.as_bytes(), Format::Ps, target).unwrap();
+        assert_eq!(output, convert_ok(SIMPLE_PS.as_bytes(), Format::Ps, target));
+        assert!(report
+            .entries()
+            .iter()
+            .any(|entry| entry.code == "operator-unsupported" && entry.detail.contains("shfill")));
     }
-    // A lex error surfaces as a lossy projection, not silent success.
-    let error = convert(b")", Format::Ps, Format::Svg).expect_err("the source does not lex");
-    loud_loss(error, "parse");
+    assert!(matches!(
+        convert(b")", Format::Ps, Format::Svg),
+        Err(Error::Decode { .. })
+    ));
+}
+
+#[test]
+fn binary_eps_decodes_only_the_declared_program() {
+    let mut eps = vec![0; 30];
+    eps[..4].copy_from_slice(b"\xC5\xD0\xD3\xC6");
+    eps[4..8].copy_from_slice(&30u32.to_le_bytes());
+    eps[8..12].copy_from_slice(&(SIMPLE_PS.len() as u32).to_le_bytes());
+    eps.extend_from_slice(SIMPLE_PS.as_bytes());
+    eps.extend_from_slice(b"\xff\xfe");
+    assert_eq!(
+        convert(&eps, Format::Ps, Format::Pdf).unwrap(),
+        convert(SIMPLE_PS.as_bytes(), Format::Ps, Format::Pdf).unwrap()
+    );
+    for truncated in [&eps[..8], &eps[..eps.len() - 3]] {
+        assert!(matches!(
+            convert(truncated, Format::Ps, Format::Pdf),
+            Err(Error::Decode { .. })
+        ));
+    }
 }
 
 #[test]

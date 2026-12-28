@@ -46,7 +46,7 @@
 //! | 1    | invalid argument | `ArgumentError`       |
 //! | 2    | unsupported pair | `UnsupportedConversion` |
 //! | 3    | decode failure   | `DecodeError`         |
-//! | 4    | projection loss  | `ProjectionError`     |
+//! | 4    | projection failed | `ProjectionError`     |
 //! | 5    | serialize fail   | `SerializeError`      |
 //!
 //! * status 0 — `out_bytes` holds the converted bytes; `out_meta` holds a
@@ -412,6 +412,59 @@ mod tests {
             entry["code"] == "operator-unsupported"
                 && entry["detail"].as_str().unwrap().contains("def")
         }));
+    }
+
+    #[test]
+    fn serializable_targets_return_bytes_and_readable_loss_entries() {
+        let ps = b"%!PS\n0 0 moveto 10 10 lineto stroke\nshowpage\n";
+        for (input, from, to, marker, code) in [
+            (
+                ps.as_slice(),
+                4,
+                0,
+                b"<svg".as_slice(),
+                "page-bbox-defaulted",
+            ),
+            (SIMPLE_SVG, 0, 3, b"%PDF-", "run-device-paint"),
+            (
+                include_bytes!("../../../../spec/examples/svg2emf/ref.emf").as_slice(),
+                1,
+                3,
+                b"%PDF-",
+                "shape-approximated",
+            ),
+        ] {
+            let (status, bytes, meta) = run_convert(input, from, to);
+            assert_eq!(status, STATUS_OK);
+            assert!(bytes.windows(marker.len()).any(|window| window == marker));
+            let meta: serde_json::Value = serde_json::from_slice(&meta).unwrap();
+            assert!(
+                meta["loss"].as_array().unwrap().iter().any(|entry| {
+                    entry["code"] == code
+                        && entry["detail"]
+                            .as_str()
+                            .is_some_and(|detail| !detail.is_empty())
+                }),
+                "{meta}"
+            );
+        }
+    }
+
+    #[test]
+    fn postscript_decode_and_projection_failures_return_no_bytes() {
+        let (status, bytes, meta) = run_convert(b")", 4, 3);
+        assert_eq!(status, STATUS_DECODE);
+        assert!(bytes.is_empty());
+        let meta: serde_json::Value = serde_json::from_slice(&meta).unwrap();
+        assert_eq!(meta["class"], "DecodeError");
+        assert_eq!(meta["format"], "ps");
+
+        let (status, bytes, meta) = run_convert(b"", 4, 3);
+        assert_eq!(status, STATUS_PROJECTION);
+        assert!(bytes.is_empty());
+        let meta: serde_json::Value = serde_json::from_slice(&meta).unwrap();
+        assert_eq!(meta["class"], "ProjectionError");
+        assert_eq!(meta["loss"][0]["code"], "no-pages");
     }
 
     #[test]

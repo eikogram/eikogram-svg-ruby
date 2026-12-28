@@ -1,57 +1,41 @@
-# The cross-gem lane (eikogram/eikogram-svg-ruby#109): platform gems of eikogram-svg
-# carrying the vendored claricle-ffi cdylib, on the etassia-rs shape —
-# one rb-sys-dock container job per rakelib/native.rake table platform
-# (all builds on ubuntu runners; rb-sys-dock ships the cross toolchains),
-# then a native smoke per platform on a matching-architecture runner or, where
-# no runner matches, inside a matching-architecture container.
+# The cross-gem lane (eikogram/eikogram-svg-ruby#109): the platform gems
+# of eikogram-svg carrying the vendored claricle-ffi cdylib — built and
+# verified through the shared native-gem-release train (leptris/.github)
+# in build-only mode (publish: false) with the shared rb-sys-dock
+# cross-build action (claricle/.github .github/actions/rb-sys-cross-gem):
 #
-# The table is the fleet's ten native platforms — the set the super-model
-# gems (eikogram-ruby, eikopixel-ruby, eikomatrix-ruby) build — so a host
-# that resolves one eiko* platform gem resolves eikogram-svg's too:
-# x86_64-linux-gnu, aarch64-linux-gnu, arm-linux-gnu, x86_64-linux-musl,
-# aarch64-linux-musl, arm-linux-musl, x86_64-darwin, arm64-darwin,
-# x64-mingw-ucrt, aarch64-mingw-ucrt.
+#   plan      lib/eikogram/svg/supported.rb (10 platforms, per-platform minors)
+#   build     one rb-sys-dock cell per platform (rakelib/native.rake's
+#             native:<platform> task, the vendored cdylib)
+#   source    the ruby-platform source gem (gem build eikogram-svg.gemspec)
+#   verify    install + round-trip on host runners (darwin/mingw) and in
+#             linux containers per minor (scripts/gem_smoke.rb)
+#   gate      Ruby-source parity + the plan-derived completeness gate
+#             (one Ruby-independent cdylib per platform: bundle_glob
+#             lib/eikogram/svg/native/*claricle_ffi.*)
 #
-# This lane builds and verifies only; publishing lives in release.yml,
-# which calls this workflow (workflow_call) and then pushes the platform
-# gems and attaches them to the tag's GitHub release — one workflow owns
-# every rubygems push, so the gem's single Trusted Publisher entry
-# (release.yml) covers the platform gems too. The publish jobs cannot
-# live here: RubyGems matches the job_workflow_ref claim, which for a job
-# defined in a called workflow names this file. workflow_dispatch runs
-# build + smoke only. Pull requests touching the lane run the full
-# matrix as the CI gate.
-#
-# Windows: rb-sys-dock builds x64-mingw-ucrt with rustc's windows-gnu
-# target, whose self-contained linking statically links the CRT and the
-# gcc runtime — the vendored DLL declares no libgcc/mingw runtime DLL
-# imports. The native smoke below is the proof: a dynamically-linked
-# runtime DLL would fail to load on the plain windows runner. aarch64-mingw-ucrt
-# is rustc's windows-gnullvm target (llvm-mingw's lld), smoked on the arm64
-# Windows runner.
-#
-# Musl (x86_64/aarch64/arm-linux-musl) has no glibc host that can load its
-# cdylib, so its smoke runs inside an alpine container (the svgpng lane's
-# alpine-container smoke); the 32-bit ARM rows have no armv7 runner, so
-# their container runs through QEMU user-mode emulation on ubuntu-22.04.
-# The smoke procedure itself is one script (scripts/smoke_installed_gem.sh)
-# for every row.
+# This workflow builds and verifies only; publishing lives in release.yml
+# (which calls the same train and keeps its publish jobs — RubyGems
+# Trusted Publishing matches the OIDC job_workflow_ref claim, which
+# names release.yml). workflow_dispatch runs the dry run; pull requests
+# touching the lane run the full matrix as the CI gate.
 name: cross-gem
 
 on:
-  workflow_call:
+  workflow_dispatch:
   pull_request:
     paths:
       - ".github/workflows/cross-gem.yml"
-      - ".github/actions/**"
       - ".github/workflows/release.yml"
+      - "lib/eikogram/svg/supported.rb"
+      - "lib/eikogram/svg/version.rb"
       - "Rakefile"
       - "rakelib/native.rake"
       - "eikogram-svg.gemspec"
+      - "scripts/gem_smoke.rb"
       - "scripts/smoke_installed_gem.sh"
       - "scripts/smoke_native.rb"
       - "vectory-rs/**"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -62,140 +46,20 @@ concurrency:
 
 jobs:
   build:
-    name: Cross-build ${{ matrix.platform }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # The same ten platforms as rakelib/native.rake's PLATFORM_GEMS.
-        platform: [
-          x86_64-linux-gnu,
-          aarch64-linux-gnu,
-          arm-linux-gnu,
-          x86_64-linux-musl,
-          aarch64-linux-musl,
-          arm-linux-musl,
-          x86_64-darwin,
-          arm64-darwin,
-          x64-mingw-ucrt,
-          aarch64-mingw-ucrt,
-        ]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "3.4"
-
-      # Drives `rake native:$RUBY_TARGET gem` inside the rb-sys-dock
-      # container (the vendored-cdylib tasks set EIKOGRAM_SVG_VENDOR_CDYLIB
-      # themselves); EIKOGRAM_SVG_VENDOR_CDYLIB here documents the intent on
-      # the host side, as the etassia-rs workflow does. Local
-      # cross-gem-1.13 action: rb_sys 0.9.130 pins rake-compiler-dock =
-      # 1.12.0, so the action swaps in rake-compiler-dock 1.13.0 (stable,
-      # Ruby 4.1.0 final) and rebuilds the rb-sys image on the 1.13.0
-      # base.
-      #
-      # ruby-versions feeds RUBY_CC_VERSION inside the dock (rb-sys-dock
-      # --ruby-versions); the vendored claricle-ffi cdylib is
-      # Ruby-ABI-independent (Fiddle-loaded) and native.rake reads no
-      # RUBY_CC_VERSION, so the platform gem is the same for every Ruby.
-      # The declared set is the fleet's, per platform (eikogram-ruby's
-      # release.yml): 3.4 + 4.1 everywhere, and 4.1 left out on the two mingw
-      # platforms — magnus 0.9.4's debug.rs passes `index as c_long` (i32
-      # there) while Ruby 4.1 declares rb_len_t as int64_t on 64-bit mingw
-      # (SIZEOF_RB_LEN_T=8), so a Ruby extension does not compile there. This
-      # gem's rake build is unaffected (no extension is compiled), and it runs
-      # under the 1.13.0 image's default Ruby 4.1 either way; the gem's Ruby
-      # code on 4.1 is gated by rake.yml's shared metanorma/ci matrix.
-      - uses: ./.github/actions/cross-gem-1.13
-        id: cross-gem
-        env:
-          EIKOGRAM_SVG_VENDOR_CDYLIB: "1"
-        with:
-          platform: ${{ matrix.platform }}
-          ruby-versions: "${{ (matrix.platform == 'x64-mingw-ucrt' || matrix.platform == 'aarch64-mingw-ucrt') && '3.4,4.0' || '3.4,4.1' }}"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cross-gem-${{ matrix.platform }}
-          path: pkg/*-${{ matrix.platform }}.gem
-          if-no-files-found: error
-
-  smoke:
-    name: Smoke ${{ matrix.platform }}
-    needs: build
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Runner-native rows: the runner's own Ruby installs the platform gem
-          # and runs the smoke. `image` (with `docker_platform`) turns the row
-          # into a container row: the same script runs inside the image, so
-          # the musl cdylib is loaded by a musl libc and the row needs no Ruby
-          # on the runner. `qemu` adds user-mode emulation for the two 32-bit
-          # ARM platforms, which have no GitHub-hosted runner.
-          - { platform: x86_64-linux-gnu, os: ubuntu-22.04 }
-          - { platform: aarch64-linux-gnu, os: ubuntu-24.04-arm }
-          - { platform: x86_64-darwin, os: macos-15-intel }
-          - { platform: arm64-darwin, os: macos-15 }
-          - { platform: x64-mingw-ucrt, os: windows-2022 }
-          # canon needs nokogiri, and nokogiri publishes no aarch64-mingw-ucrt
-          # gem (building it needs a native libxml2 toolchain), so this row
-          # proves the byte-exact roundtrip alone (--roundtrip-only).
-          - { platform: aarch64-mingw-ucrt, os: windows-11-arm, roundtrip_only: true }
-          - { platform: x86_64-linux-musl, os: ubuntu-22.04, image: "ruby:3.4-alpine", docker_platform: "linux/amd64" }
-          - { platform: aarch64-linux-musl, os: ubuntu-24.04-arm, image: "ruby:3.4-alpine", docker_platform: "linux/arm64" }
-          - { platform: arm-linux-gnu, os: ubuntu-22.04, image: "ruby:3.4-bookworm", docker_platform: "linux/arm/v7", qemu: "arm" }
-          - { platform: arm-linux-musl, os: ubuntu-22.04, image: "ruby:3.4-alpine", docker_platform: "linux/arm/v7", qemu: "arm" }
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: cross-gem-${{ matrix.platform }}
-          path: pkg
-
-      # The container rows bring their own Ruby (an official ruby image), so
-      # only the runner-native rows need one on the runner.
-      - uses: ruby/setup-ruby@v1
-        if: ${{ matrix.image == null }}
-        with:
-          ruby-version: "3.4"
-
-      # armv7 has no GitHub-hosted runner: the two 32-bit ARM rows run their
-      # container through QEMU's user-mode emulation.
-      - uses: docker/setup-qemu-action@v3
-        if: ${{ matrix.qemu != null }}
-        with:
-          platforms: ${{ matrix.qemu }}
-
-      # Installed-gem context, no bundler (the per-platform smoke lane):
-      # scripts/smoke_installed_gem.sh installs the packaged platform gem with
-      # the smoke-only dependencies, proves the vendored cdylib is inside the
-      # installed gem and is the engine Eikogram::Svg::Native picks up
-      # (etassia-rs's installed-gem check), then runs scripts/smoke_native.rb
-      # — one corpus SVG roundtripped byte-exactly against the Ruby lane, plus
-      # the svg_cleanup manipulation canon-equal — through the vendored
-      # engine, never a checkout.
-      - name: Smoke the installed platform gem
-        if: ${{ matrix.image == null }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          sh scripts/smoke_installed_gem.sh "${{ matrix.platform }}" \
-            ${{ matrix.roundtrip_only == true && '--roundtrip-only' || '' }}
-
-      - name: Smoke the installed platform gem in ${{ matrix.image }}
-        if: ${{ matrix.image != null }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm --platform "${{ matrix.docker_platform }}" \
-            -v "$PWD:/work" -w /work \
-            "${{ matrix.image }}" \
-            sh scripts/smoke_installed_gem.sh "${{ matrix.platform }}" \
-              ${{ matrix.roundtrip_only == true && '--roundtrip-only' || '' }}
+    name: "Build + verify (dry run, publish: false)"
+    uses: leptris/.github/.github/workflows/native-gem-release.yml@main
+    with:
+      gem: eikogram-svg
+      version_file: lib/eikogram/svg/version.rb
+      source_command: gem build eikogram-svg.gemspec && mkdir -p pkg && mv eikogram-svg-*.gem pkg/
+      smoke_script: scripts/gem_smoke.rb
+      bundle_glob: lib/eikogram/svg/native/*claricle_ffi.*
+      build_action: claricle/.github/.github/actions/rb-sys-cross-gem@73ddf9c7dfca3db825cafecd6ecccb0a0a7aa90c
+      # the source gem compiles the Rust cdylib at install — the verify
+      # container carries no Rust toolchain
+      source_verify: false
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      publish: false
+    secrets: inherit
+    permissions:
+      contents: read

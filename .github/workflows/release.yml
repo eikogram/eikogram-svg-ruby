@@ -1,24 +1,25 @@
 name: release
 
-# Publishes eikogram-svg to rubygems.org — the source gem AND the ten
-# cross-built platform gems — through Trusted Publishing (OIDC): the
+# Publishes eikogram-svg to rubygems.org — the ruby-platform source gem
+# AND the ten precompiled platform gems (each carrying the vendored
+# claricle-ffi cdylib) — through Trusted Publishing (OIDC): the
 # rubygems/configure-rubygems-credentials step exchanges the Actions
-# id-token for a short-lived push credential. The gem's Trusted Publisher
-# entry on rubygems.org must allow owner=eikogram, repo=eikogram-svg-ruby,
-# workflow=release.yml. This one workflow owns every rubygems push, so the
-# platform gems need no entry of their own.
+# id-token for a short-lived push credential. The gem's Trusted
+# Publisher entry on rubygems.org must allow owner=eikogram,
+# repo=eikogram-svg-ruby, workflow=release.yml; every publish job stays
+# in THIS file so that one entry covers the source gem and the platform
+# gems (RubyGems matches the OIDC job_workflow_ref claim).
 #
-# The platform gems are built and smoked by cross-gem.yml, called below as a
-# reusable workflow (build + smoke only). The publish jobs stay in THIS file:
-# RubyGems matches the job_workflow_ref claim, which for a job defined in a
-# called workflow names the called workflow's file.
+# The build, verification and completeness gates run through the shared
+# native-gem-release train (leptris/.github) in build-only mode
+# (publish: false) with the shared rb-sys-dock cross-build action
+# (claricle/.github/.github/actions/rb-sys-cross-gem).
 #
-# Owner-gated via workflow_dispatch, which publishes the source gem and then
-# the platform gems. A v-tag push runs the platform lane only (build, smoke,
-# publish, attach), as the cross-gem workflow did on its own before. Versions
-# are bumped in lib/eikogram/svg/version.rb before dispatching; an
-# already-pushed gem/version is treated as success so re-dispatching is
-# idempotent.
+# Owner-gated via workflow_dispatch, which publishes the source gem and
+# then the platform gems. A v-tag push runs the platform lane only
+# (build, publish, attach). Versions are bumped in
+# lib/eikogram/svg/version.rb before dispatching; an already-pushed
+# gem/version is treated as success so re-dispatching is idempotent.
 on:
   workflow_dispatch:
   push:
@@ -34,34 +35,54 @@ permissions:
   contents: read
 
 jobs:
+  build:
+    name: "Build + verify (shared train, publish: false)"
+    uses: leptris/.github/.github/workflows/native-gem-release.yml@main
+    with:
+      gem: eikogram-svg
+      version_file: lib/eikogram/svg/version.rb
+      source_command: gem build eikogram-svg.gemspec && mkdir -p pkg && mv eikogram-svg-*.gem pkg/
+      smoke_script: scripts/gem_smoke.rb
+      bundle_glob: lib/eikogram/svg/native/*claricle_ffi.*
+      build_action: claricle/.github/.github/actions/rb-sys-cross-gem@73ddf9c7dfca3db825cafecd6ecccb0a0a7aa90c
+      # the source gem compiles the Rust cdylib at install — the verify
+      # container carries no Rust toolchain
+      source_verify: false
+      publish: false
+    secrets: inherit
+    permissions:
+      contents: read
+
   release:
-    name: Release the source gem
+    name: Push the source gem
+    needs: build
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4"
-          bundler-cache: true
 
-      - name: Build the gem
-        run: gem build eikogram-svg.gemspec
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+          path: pkg/
 
-      - name: List the built gem
-        run: ls -la *.gem
+      - name: List built gems
+        run: ls -la pkg/
 
       - name: Configure RubyGems credentials for Trusted Publishing
         uses: rubygems/configure-rubygems-credentials@v2.1.0
 
-      - name: Push the gem to rubygems.org
+      - name: Push the source gem to rubygems.org
         run: |
           set -euo pipefail
-          gem_file=$(ls eikogram-svg-*.gem)
+          gem_file="$(ls pkg/eikogram-svg-*.gem | grep -E '/eikogram-svg-[0-9][0-9.]*\.gem$' | head -1)"
+          [ -n "$gem_file" ] || { echo "::error::no ruby-platform source gem in pkg/"; exit 1; }
           if push_out=$(gem push "$gem_file" 2>&1); then
             echo "$push_out"
           else
@@ -74,26 +95,17 @@ jobs:
             exit "$rc"
           fi
 
-  # The cross-gem lane: ten rb-sys-dock cross-builds and a native smoke per
-  # platform, uploading pkg/*-<platform>.gem as the cross-gem-<platform>
-  # artifacts. Runs on its own here; publish-platform below waits for it.
-  cross-gem:
-    name: Cross-build and smoke the platform gems
-    uses: ./.github/workflows/cross-gem.yml
-    permissions:
-      contents: read
-
   # Push the platform gems to rubygems.org through Trusted Publishing (OIDC),
   # the same credentials path as the source gem above. Waits for the source
   # gem publish when it ran (rubygems lists a version by its ruby-platform
-  # gem) and for every cross-build and smoke; a tag push skips the source
+  # gem) and for the shared build/verify train; a tag push skips the source
   # gem job, which is allowed through.
   publish-platform:
     name: Push the platform gems to rubygems.org
-    needs: [ release, cross-gem ]
+    needs: [ build, release ]
     if: >-
       always() && !cancelled() &&
-      needs.cross-gem.result == 'success' &&
+      needs.build.result == 'success' &&
       (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-22.04
     timeout-minutes: 10
@@ -101,11 +113,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          pattern: cross-gem-*
+          pattern: pkg-*
           merge-multiple: true
-          path: pkg
+          path: pkg/
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -120,6 +132,8 @@ jobs:
           set -euo pipefail
           final_rc=0
           for f in *.gem; do
+            # the ruby-platform source gem is pushed by the release job
+            if [[ "$f" =~ ^eikogram-svg-[0-9.]+\.gem$ ]]; then continue; fi
             if push_out=$(gem push "$f" 2>&1); then
               echo "$push_out"
               continue
@@ -137,21 +151,21 @@ jobs:
 
   # The packaged gems ride the tag's GitHub release as assets.
   attach:
-    name: Attach platform gems to the release
-    needs: cross-gem
+    name: Attach the gems to the release
+    needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          pattern: cross-gem-*
+          pattern: pkg-*
           merge-multiple: true
-          path: pkg
+          path: pkg/
 
-      - name: Attach the platform gems to the tag's release
+      - name: Attach the gems to the tag's release
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ github.ref_name }}

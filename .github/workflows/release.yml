@@ -1,6 +1,6 @@
 name: release
 
-# Publishes eikogram-svg to rubygems.org — the source gem AND the five
+# Publishes eikogram-svg to rubygems.org — the source gem AND the ten
 # cross-built platform gems — through Trusted Publishing (OIDC): the
 # rubygems/configure-rubygems-credentials step exchanges the Actions
 # id-token for a short-lived push credential. The gem's Trusted Publisher
@@ -74,7 +74,7 @@ jobs:
             exit "$rc"
           fi
 
-  # The cross-gem lane: five rb-sys-dock cross-builds and a native smoke per
+  # The cross-gem lane: ten rb-sys-dock cross-builds and a native smoke per
   # platform, uploading pkg/*-<platform>.gem as the cross-gem-<platform>
   # artifacts. Runs on its own here; publish-platform below waits for it.
   cross-gem:

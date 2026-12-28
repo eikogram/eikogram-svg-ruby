@@ -353,6 +353,124 @@ fn svg_to_postscript_is_loud_about_svg_device_paint() {
 }
 
 #[test]
+fn corpus_pdf_reports_projection_losses_and_repeats_exactly() {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/examples");
+    for file in [
+        "emfsvg/img.emf",
+        "emf2eps/img.emf",
+        "emf2ps/img.emf",
+        "eps2emf/ref.emf",
+        "ps2emf/ref.emf",
+        "svg2emf/ref.emf",
+        "eps2svg/img.eps",
+        "eps2emf/img.eps",
+        "eps2ps/img.eps",
+        "emf2eps/ref.eps",
+        "ps2eps/ref.eps",
+        "svg2eps/ref.eps",
+        "ps2svg/img.ps",
+        "ps2emf/img.ps",
+        "ps2eps/img.ps",
+        "emf2ps/ref.ps",
+        "eps2ps/ref.ps",
+        "svg2ps/ref.ps",
+    ] {
+        let from = if file.ends_with(".emf") {
+            Format::Emf
+        } else {
+            Format::Ps
+        };
+        let source = std::fs::read(examples.join(file)).unwrap();
+        let (pdf, report) =
+            convert(&source, from, Format::Pdf).unwrap_or_else(|error| panic!("{file}: {error}"));
+        let expected = match file {
+            "svg2emf/ref.emf" => Some(("shape-approximated", "ellipse")),
+            "eps2svg/img.eps" => Some(("operator-unsupported", "def")),
+            "ps2svg/img.ps" => Some(("operator-unsupported", "where")),
+            _ => None,
+        };
+        if let Some((code, detail)) = expected {
+            assert!(
+                report
+                    .entries()
+                    .iter()
+                    .any(|entry| { entry.code == code && entry.detail.contains(detail) }),
+                "{file}: {report}"
+            );
+        }
+        let document = eikogram_pdf::parse(&pdf).unwrap();
+        assert_eq!(document.pages().len(), 1);
+        // The reader repairs short xref tables. Check the declared count too.
+        let header = format!("xref\n0 {}\n", document.objects.len() + 1);
+        assert!(
+            pdf.windows(header.len())
+                .any(|part| part == header.as_bytes()),
+            "{file}"
+        );
+        assert_eq!(convert(&source, from, Format::Pdf).unwrap(), (pdf, report));
+    }
+}
+
+#[test]
+fn postscript_pdf_accepts_an_implicit_page_and_legacy_title_bytes() {
+    let (blank, loss) = convert(b"%!PS\n%%EOF\n", Format::Ps, Format::Pdf).unwrap();
+    assert_eq!(eikogram_pdf::parse(&blank).unwrap().pages().len(), 1);
+    assert!(loss
+        .entries()
+        .iter()
+        .any(|entry| entry.code == "page-bbox-defaulted"));
+
+    let source = b"%!PS-Adobe-3.0 EPSF-3.0\n%%Title: caf\xe9\n%%BoundingBox: 0 0 100 100\n\
+        0.8 0 0 setrgbcolor\n\
+        newpath 10 20 moveto 40 20 lineto 40 50 lineto 10 50 lineto closepath fill\n";
+    assert_eq!(
+        convert(source, Format::Ps, Format::Pdf).unwrap(),
+        convert(SIMPLE_PS.as_bytes(), Format::Ps, Format::Pdf).unwrap()
+    );
+}
+
+#[test]
+fn carriage_return_terminated_eps_comments_preserve_the_drawing() {
+    for title in [b"caf\xe9".as_slice(), b"cafe"] {
+        let mut eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%Title: ".to_vec();
+        eps.extend_from_slice(title);
+        eps.extend_from_slice(b"\n%%BoundingBox: 0 0 100 100\n10 20 moveto 40 50 lineto stroke\n");
+        let render = |input: &[u8]| {
+            let (pdf, report) = convert(input, Format::Ps, Format::Pdf).unwrap();
+            let document = eikogram_pdf::parse(&pdf).unwrap();
+            (document.pages()[0].content_bytes().unwrap(), report)
+        };
+        let (drawing, loss) = render(&eps);
+        assert!(drawing.split(u8::is_ascii_whitespace).any(|op| op == b"S"));
+        for byte in &mut eps {
+            if *byte == b'\n' {
+                *byte = b'\r';
+            }
+        }
+        assert_eq!(render(&eps), (drawing, loss));
+    }
+}
+
+#[test]
+fn postscript_pdf_rejects_invalid_program_bytes_and_parse_errors() {
+    for source in [
+        b"\xff".as_slice(),
+        b"%!PS\n(\xFF) show",
+        b"%!PS\n(%\xff) show",
+    ] {
+        assert!(matches!(
+            convert(source, Format::Ps, Format::Pdf),
+            Err(Error::Decode { .. })
+        ));
+    }
+    loud_loss(convert(b")", Format::Ps, Format::Pdf).unwrap_err(), "parse");
+    loud_loss(
+        convert(b"", Format::Ps, Format::Pdf).unwrap_err(),
+        "no-pages",
+    );
+}
+
+#[test]
 fn lossy_postscript_input_is_loud_not_silent() {
     for target in [Format::Svg, Format::Png] {
         let error = convert(LOSSY_PS.as_bytes(), Format::Ps, target)

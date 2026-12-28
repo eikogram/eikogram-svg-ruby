@@ -85,9 +85,14 @@ input; `qr -> svg` emits the hub's standard SVG through the drawing model
 
 ## Loss semantics
 
-A projection that cannot run without loss answers `Error::Projection`
-carrying the `LossReport`; nothing is dropped silently. With the published
-projections some wired pairs are loud for ordinary content:
+For EMF and PostScript (including EPS) to PDF, the hub returns PDF bytes
+with the source and PDF projection losses in order. A PS program without
+`showpage` uses its implicit page. Legacy comment bytes are accepted while
+the program itself must decode as UTF-8.
+
+When a projection cannot produce a result, or a strict projection would
+lose information, the hub returns `Error::Projection` with the `LossReport`.
+Some common sources of projection loss are:
 
 * `svg -> cgm` and `svg -> pdf` — the SVG ingest carries device-space fields
   and provenance payloads the CGM/PDF lowerings refuse (`cgm-lower-draw-field`,
@@ -104,7 +109,7 @@ projections some wired pairs are loud for ordinary content:
 * `svg -> ps` — the SVG ingest carries device-space paint and shape
   provenance the PostScript lowering refuses (`run-device-paint`,
   `shape-approximated`, `empty-paint`); `emf -> ps` splits a combined
-  fill/stroke run (`paint-split`); every `ps` source pair answers the
+  fill/stroke run (`paint-split`); non-PDF `ps` source pairs answer the
   projection loss for content it does not model (`operator-unsupported`,
   `color-space-cmyk`, `fill-rule`, `page-multiple`);
 * every vector -> raster pair — content the rasterizer does not model (text

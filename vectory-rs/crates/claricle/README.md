@@ -26,8 +26,7 @@ loud).
 | `dib`     | —     | —     | —     | —     | —    | YES   | —     | YES  |
 | `qr`      | YES   | YES   | YES   | YES   | YES  | YES   | YES   | —    |
 
-`YES` marks a pair wired in the hub; every wired pair is faithful-or-loud at
-run time (see below). `—` answers `Error::Unsupported`.
+`YES` marks a pair wired in the hub. `—` answers `Error::Unsupported`.
 
 ### Vector lane (`svg`, `emf`, `cgm`, `pdf`, `ps`)
 
@@ -85,18 +84,19 @@ input; `qr -> svg` emits the hub's standard SVG through the drawing model
 
 ## Loss semantics
 
-For EMF and PostScript (including EPS) to PDF, the hub returns PDF bytes
-with the source and PDF projection losses in order. A PS program without
-`showpage` uses its implicit page. Legacy comment bytes are accepted while
-the program itself must decode as UTF-8.
+The hub returns target bytes with any losses from PostScript input and PDF
+output, in projection order. A PS program without `showpage` uses its implicit
+page. For binary EPS, the hub reads the program section specified by the
+header. Legacy comment bytes are accepted while the program itself must
+decode as UTF-8. Invalid program text and parse failures return `Error::Decode`.
 
 When a projection cannot produce a result, or a strict projection would
 lose information, the hub returns `Error::Projection` with the `LossReport`.
 Some common sources of projection loss are:
 
-* `svg -> cgm` and `svg -> pdf` — the SVG ingest carries device-space fields
-  and provenance payloads the CGM/PDF lowerings refuse (`cgm-lower-draw-field`,
-  `run-device-paint`);
+* `svg -> cgm` and `svg -> pdf` — CGM refuses device-space fields
+  (`cgm-lower-draw-field`). PDF records omitted device paint
+  (`run-device-paint`) alongside the document;
 * `emf -> cgm` — the EMF projection carries stroke line style
   (`cgm-lower-line-style`); a `pdf -> cgm` conversion with stroke state is
   loud for the same reason;
@@ -109,8 +109,8 @@ Some common sources of projection loss are:
 * `svg -> ps` — the SVG ingest carries device-space paint and shape
   provenance the PostScript lowering refuses (`run-device-paint`,
   `shape-approximated`, `empty-paint`); `emf -> ps` splits a combined
-  fill/stroke run (`paint-split`); non-PDF `ps` source pairs answer the
-  projection loss for content it does not model (`operator-unsupported`,
+  fill/stroke run (`paint-split`); `ps` sources report losses for content
+  the drawing does not model (`operator-unsupported`,
   `color-space-cmyk`, `fill-rule`, `page-multiple`);
 * every vector -> raster pair — content the rasterizer does not model (text
   runs, embedded images, pattern and hatch fills, `clip-from-path`) answers

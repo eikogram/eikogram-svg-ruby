@@ -3,6 +3,7 @@
 
 use super::{Error, Format};
 use eikogram_postscript::{tokenize, Token, TokenKind};
+use std::collections::HashMap;
 
 fn decode(detail: impl ToString) -> Error {
     Error::Decode {
@@ -15,12 +16,19 @@ fn decode(detail: impl ToString) -> Error {
 pub(super) struct Input {
     depth: usize,
     pending: Vec<Token>,
+    definitions: HashMap<Vec<u8>, Binding>,
+}
+
+#[derive(Clone, Copy)]
+enum Binding {
+    Number(usize),
+    Buffer(usize),
 }
 
 impl Input {
     fn tokens(&mut self, text: &str) -> Result<Vec<Token>, Error> {
         let tokens = tokenize(text).map_err(decode)?;
-        for token in &tokens {
+        for (index, token) in tokens.iter().enumerate() {
             match token.kind {
                 TokenKind::ProcOpen => self.depth += 1,
                 TokenKind::ProcClose => {
@@ -29,10 +37,68 @@ impl Input {
                         .checked_sub(1)
                         .ok_or_else(|| decode("unmatched '}' in PostScript program"))?;
                 }
+                TokenKind::Operator if self.depth == 0 && token.value == b"def" => {
+                    self.define(&tokens[..index]);
+                }
                 _ => {}
             }
         }
         Ok(tokens)
+    }
+
+    // Retain simple size and buffer definitions across inline reads. Names
+    // inside procedure bodies have no effect until the procedure executes.
+    fn define(&mut self, args: &[Token]) {
+        let (name, binding) = match args {
+            [.., name, count, string]
+                if name.kind == TokenKind::Name && operator(string, b"string") =>
+            {
+                (name, self.size(count).map(Binding::Buffer))
+            }
+            [.., name, value] if name.kind == TokenKind::Name => (name, self.value(value)),
+            _ => return,
+        };
+        if let Some(binding) = binding {
+            self.definitions.insert(name.value.clone(), binding);
+        } else {
+            self.definitions.remove(&name.value);
+        }
+    }
+
+    fn value(&self, token: &Token) -> Option<Binding> {
+        match token.kind {
+            TokenKind::Operator => {
+                if let Some(value) = self.definitions.get(&token.value) {
+                    return Some(*value);
+                }
+                // The format lexer emits radix numbers as operator tokens.
+                let (base, digits) = std::str::from_utf8(&token.value).ok()?.split_once('#')?;
+                let base = base.parse().ok()?;
+                if !(2..=36).contains(&base) {
+                    return None;
+                }
+                usize::from_str_radix(digits, base)
+                    .ok()
+                    .map(Binding::Number)
+            }
+            TokenKind::Number => {
+                let text = std::str::from_utf8(&token.value).ok()?;
+                if let Ok(value) = text.parse::<usize>() {
+                    return Some(Binding::Number(value));
+                }
+                let value = text.parse::<f64>().ok()?;
+                (value >= 0.0 && value < usize::MAX as f64 && value.fract() == 0.0)
+                    .then_some(Binding::Number(value as usize))
+            }
+            _ => None,
+        }
+    }
+
+    fn size(&self, token: &Token) -> Option<usize> {
+        match self.value(token)? {
+            Binding::Number(value) => Some(value),
+            Binding::Buffer(_) => None,
+        }
     }
 
     pub(super) fn finish(&mut self, source: &str) -> Result<(), Error> {
@@ -56,6 +122,10 @@ impl Input {
             return Ok(0);
         }
         let tokens = std::mem::take(&mut self.pending);
+        self.inline_length(&tokens, data)
+    }
+
+    fn inline_length(&self, tokens: &[Token], data: &[u8]) -> Result<usize, Error> {
         let Some(file) = tokens.iter().rposition(|t| operator(t, b"currentfile")) else {
             return Ok(0);
         };
@@ -69,40 +139,115 @@ impl Input {
             outer_filter.get_or_insert(name.value.as_slice());
             operands = rest;
         }
-        let mut image_args = None;
-        if let [body @ .., pop, close, image] = operands {
-            if file > 0
-                && tokens[file - 1].kind == TokenKind::ProcOpen
-                && operator(pop, b"pop")
-                && close.kind == TokenKind::ProcClose
-                && operator(image, b"image")
-            {
-                image_args = Some(&tokens[..file - 1]);
-                operands = body;
+        let image = if file > 0 && tokens[file - 1].kind == TokenKind::ProcOpen {
+            let Some(close) = operands.iter().position(|t| t.kind == TokenKind::ProcClose) else {
+                return Ok(0);
+            };
+            let [body @ .., pop] = &operands[..close] else {
+                return Ok(0);
+            };
+            if !operator(pop, b"pop") {
+                return Ok(0);
             }
-        }
-        match operands {
-            [count, string, read]
-                if operator(string, b"string") && operator(read, b"readstring") =>
-            {
-                match outer_filter {
-                    Some(name) => filtered_length(name, data),
-                    None => binary_length(count, image_args, data),
+            let args = &tokens[..file - 1];
+            let tail = &operands[close + 1..];
+            operands = body;
+            match tail {
+                [op] if operator(op, b"image") || operator(op, b"imagemask") => {
+                    self.positional_image(args, operator(op, b"imagemask"), 1)
                 }
+                [multi, count, op] if operator(multi, b"false") && operator(op, b"colorimage") => {
+                    self.size(count)
+                        .and_then(|n| self.positional_image(args, false, n))
+                }
+                [fields @ .., end, op] if end.kind == TokenKind::DictClose && is_image(op) => {
+                    let Some((key, before)) = args.split_last() else {
+                        return Ok(0);
+                    };
+                    if key.kind != TokenKind::Name || key.value != b"DataSource" {
+                        return Ok(0);
+                    }
+                    self.dictionary_image(before, fields, operator(op, b"imagemask"))
+                }
+                _ => return Ok(0),
             }
-            [image]
-            | [Token {
-                kind: TokenKind::DictClose,
-                ..
-            }, image]
-                if operator(image, b"image")
-                    || operator(image, b"imagemask")
-                    || operator(image, b"colorimage") =>
-            {
-                outer_filter.map_or(Ok(0), |name| filtered_length(name, data))
-            }
-            _ => Ok(0),
+        } else {
+            None
+        };
+        let Some((op, args)) = operands.split_last() else {
+            return Ok(0);
+        };
+        if is_image(op)
+            && (args.is_empty() || matches!(args, [end] if end.kind == TokenKind::DictClose))
+        {
+            return outer_filter.map_or(Ok(0), |name| filtered_length(name, data));
         }
+        if !operator(op, b"readstring") {
+            return Ok(0);
+        }
+        let Some(chunk) = self.buffer_length(args)? else {
+            return Ok(0);
+        };
+        match outer_filter {
+            Some(name) => filtered_length(name, data),
+            None => binary_length(chunk, image, data),
+        }
+    }
+
+    fn buffer_length(&self, args: &[Token]) -> Result<Option<usize>, Error> {
+        match args {
+            [count, string] if operator(string, b"string") => {
+                let size = self.size(count);
+                if size.is_none() && count.kind == TokenKind::Number {
+                    return Err(decode("invalid currentfile read size"));
+                }
+                Ok(size)
+            }
+            [name] => match self.value(name) {
+                Some(Binding::Buffer(length)) => Ok(Some(length)),
+                _ => Ok(None),
+            },
+            _ => Ok(None),
+        }
+    }
+
+    fn positional_image(&self, args: &[Token], mask: bool, components: usize) -> Option<Image> {
+        let (matrix, preceding) = args.split_last()?;
+        let dimensions = if matrix.kind == TokenKind::ArrayClose {
+            let open = preceding
+                .iter()
+                .rposition(|t| t.kind == TokenKind::ArrayOpen)?;
+            &preceding[..open]
+        } else {
+            preceding
+        };
+        let [.., width, height, bits] = dimensions else {
+            return None;
+        };
+        Some(Image {
+            width: self.size(width)?,
+            height: self.size(height)?,
+            bits: if mask { 1 } else { self.size(bits)? },
+            components,
+        })
+    }
+
+    fn dictionary_image(&self, before: &[Token], fields: &[Token], mask: bool) -> Option<Image> {
+        let start = before.iter().rposition(|t| t.kind == TokenKind::DictOpen)?;
+        // Dictionary keys can occur on either side of the source procedure.
+        let field = |name: &[u8]| {
+            before[start + 1..]
+                .windows(2)
+                .chain(fields.windows(2))
+                .find(|pair| pair[0].kind == TokenKind::Name && pair[0].value == name)
+                .and_then(|pair| self.size(&pair[1]))
+        };
+        Some(Image {
+            width: field(b"Width")?,
+            height: field(b"Height")?,
+            bits: if mask { 1 } else { field(b"BitsPerComponent")? },
+            components: 1,
+        })
     }
 }
 
@@ -118,50 +263,29 @@ fn operator(token: &Token, name: &[u8]) -> bool {
     token.kind == TokenKind::Operator && token.value == name
 }
 
-fn size(token: &Token) -> Result<usize, Error> {
-    std::str::from_utf8(&token.value)
-        .ok()
-        .and_then(|number| number.parse::<usize>().ok())
-        .ok_or_else(|| decode("invalid currentfile read size"))
+fn is_image(token: &Token) -> bool {
+    operator(token, b"image") || operator(token, b"imagemask") || operator(token, b"colorimage")
 }
 
-// The positional image operands are width, height, bits per sample,
-// image matrix and source procedure. Only literal dimensions are knowable.
-fn image_dimensions(args: &[Token]) -> Option<[&Token; 3]> {
-    let (matrix, preceding) = args.split_last()?;
-    let dimensions = if matrix.kind == TokenKind::ArrayClose {
-        let open = preceding
-            .iter()
-            .rposition(|t| t.kind == TokenKind::ArrayOpen)?;
-        &preceding[..open]
-    } else {
-        preceding
-    };
-    let [.., width, height, bits] = dimensions else {
-        return None;
-    };
-    let values = [width, height, bits];
-    values
-        .iter()
-        .all(|t| t.kind == TokenKind::Number)
-        .then_some(values)
+struct Image {
+    width: usize,
+    height: usize,
+    bits: usize,
+    components: usize,
 }
 
-fn binary_length(count: &Token, image_args: Option<&[Token]>, data: &[u8]) -> Result<usize, Error> {
-    if count.kind != TokenKind::Number {
-        return Ok(0);
-    }
-    let chunk = size(count)?;
-    let length = if let Some([width, height, bits]) = image_args.and_then(image_dimensions) {
+fn binary_length(chunk: usize, image: Option<Image>, data: &[u8]) -> Result<usize, Error> {
+    let length = if let Some(image) = image {
         if chunk == 0 {
             return Err(decode("empty currentfile image buffer"));
         }
         // Each row starts on a byte boundary. The image invokes its source
         // until it has enough samples, consuming a full buffer on every call.
-        let height = size(height)?;
-        size(width)?
-            .checked_mul(size(bits)?)
-            .and_then(|row_bits| row_bits.div_ceil(8).checked_mul(height))
+        image
+            .width
+            .checked_mul(image.bits)
+            .and_then(|bits| bits.checked_mul(image.components))
+            .and_then(|row_bits| row_bits.div_ceil(8).checked_mul(image.height))
             .and_then(|bytes| bytes.div_ceil(chunk).checked_mul(chunk))
             .ok_or_else(|| decode("currentfile image size overflow"))?
     } else {

@@ -517,6 +517,91 @@ fn postscript_pdf_reads_binary_currentfile_data() {
 }
 
 #[test]
+fn postscript_pdf_reads_named_string_buffers() {
+    check_inline_data(
+        b"/picstr 1 string def\n\
+        1 1 8 [1 0 0 1 0 0] {currentfile picstr readstring pop} image\n}\n",
+    );
+    check_inline_data(
+        b"/row 2 string def\ncurrentfile row readstring\n}\xffpop pop\n\
+        2 2 8 matrix {currentfile row readstring pop} image\nAB\xff}\n",
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_imagemask_procedures() {
+    check_inline_data(
+        b"8 1 true [8 0 0 1 0 0] {currentfile 1 string readstring pop} imagemask\n}\n",
+    );
+    check_inline_data(
+        b"9 2 false matrix {currentfile 2 string readstring pop} imagemask\nAB\xff}\n",
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_colorimage_procedures() {
+    check_inline_data(
+        b"1 1 8 [1 0 0 1 0 0] {currentfile 3 string readstring pop} false 3 colorimage\n}}}\n",
+    );
+    check_inline_data(
+        b"1 2 8 matrix {currentfile 1 string readstring pop} false 4 colorimage\nABCDEFG}\n",
+    );
+}
+
+#[test]
+fn postscript_pdf_resolves_named_image_dimensions() {
+    check_inline_data(
+        b"/w 1 def /h 2 def w h 8 [1 0 0 1 0 0] {currentfile 1 string readstring pop} image\nA}\n",
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_image_dictionary_procedures() {
+    check_inline_data(
+        b"<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8\n\
+        /ImageMatrix [1 0 0 1 0 0] /Decode [0 1]\n\
+        /DataSource {currentfile 1 string readstring pop} >> image\n}\n",
+    );
+    check_inline_data(b"/row 1 string def << /ImageType 1 /DataSource {currentfile row readstring pop}\n\
+        /Width 1 /Height 2 /BitsPerComponent 8 /ImageMatrix [1 0 0 1 0 0] /Decode [0 1] >> image\nA}\n");
+}
+
+#[test]
+fn postscript_pdf_only_consumes_an_active_image_source() {
+    for source in [
+        // The live buffer is one byte. Neither the old definition nor the
+        // definition inside an uncalled procedure can eat the closing brace.
+        "/row 4 string def /row 1 string def /unused { /row 3 string def } def\n\
+         1 1 8 matrix {currentfile row readstring pop} image\nA} showpage\n",
+        "<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /Decode [0 1]\n\
+         /ImageMatrix [1 0 0 1 0 0] /DataSource (x)\n\
+         /Unused {currentfile 1 string readstring pop} >> image\n} showpage\n",
+    ] {
+        assert!(
+            matches!(
+                convert(source.as_bytes(), Format::Ps, Format::Pdf),
+                Err(Error::Decode {
+                    format: Format::Ps,
+                    ..
+                })
+            ),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn postscript_pdf_reads_radix_string_lengths() {
+    check_inline_data(b"currentfile 16#1 string readstring\n}pop pop\n");
+    check_inline_data(b"currentfile 16#A string readstring\n123456789}pop pop\n");
+}
+
+#[test]
+fn postscript_pdf_reads_integral_real_string_lengths() {
+    check_inline_data(b"currentfile 1.0 string readstring\n}pop pop\n");
+}
+
+#[test]
 fn postscript_pdf_reads_all_rows_of_a_binary_image_procedure() {
     check_inline_data(
         b"2 3 8 [2 0 0 3 0 0] {currentfile 2 string readstring pop} image\nAB\xffC}D\n",

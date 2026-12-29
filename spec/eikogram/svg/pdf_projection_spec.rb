@@ -27,9 +27,74 @@ RSpec.describe Eikogram::Svg::Pdf do
     end
   end
 
+  context "with an invalid EMF record" do
+    let(:source) { File.binread("spec/examples/eps2emf/ref.emf") }
+
+    [200, 2818].each do |length|
+      it "rejects an EMF truncated at byte #{length} before rendering a partial page" do
+        emf = Eikogram::Svg::Emf.from_content(source.byteslice(0, length))
+        expect { emf.to_pdf }.to raise_error(Eikogram::Svg::ParsingError, /truncated record/)
+      end
+    end
+
+    it "reports a corrupt record size and its offset" do
+      offset = Eikogram::Emf.parse(source).records.fetch(50).offset
+      source[offset + 4, 4] = [0].pack("V")
+      emf = Eikogram::Svg::Emf.from_content(source)
+      expect { emf.to_pdf }.to raise_error(Eikogram::Svg::ParsingError, /nSize 0 .*offset #{offset}/)
+    end
+  end
+
+  context "with CGM pictures" do
+    let(:picture) do
+      <<~CGM
+        BEGMF 'drawing';
+        MFVERSION 1;
+        BEGPIC 'picture';
+        VDCEXT (0,0) (200,100);
+        BEGPICBODY;
+        CIRCLE (50,50) 10;
+      CGM
+    end
+
+    ["", "ENDMF;"].each do |ending|
+      it "reports missing ENDPIC before #{ending.empty? ? 'end of input' : 'ENDMF'}" do
+        cgm = Eikogram::Svg::Cgm.from_content(picture + ending)
+        expect { cgm.to_pdf }.to raise_error(Eikogram::Svg::ParsingError, /ENDPIC/)
+      end
+    end
+
+    it "draws a circle as four smooth quarter curves with the requested centre and radius" do
+      pdf = Eikogram::Svg::Cgm.from_content("#{picture}ENDPIC; ENDMF;").to_pdf
+      content = Eikogram::Pdf.parse(pdf.content).pages.first.decoded_content
+      expect(content).to include("60 50 m\n")
+      expect(content.lines.grep(/ c$/).map { |line| line.split.last(3).join(" ") })
+        .to eq(["50 60 c", "40 50 c", "50 40 c", "60 50 c"])
+      expect(content).not_to match(/ l$/)
+      expect(content).to include("h\nS")
+      expect(pdf.losses).to be_empty
+      expect(Eikogram::Pdf::Lens.validate(pdf.content).valid).to be(true)
+    end
+  end
+
   context "with PostScript coordinates" do
     def stream(pdf)
       Eikogram::Pdf.parse(pdf.content).pages.first.decoded_content
+    end
+
+    transforms = ["0 0 scale", "[1 1 1 1 0 0] concat"]
+    [Eikogram::Svg::Ps, Eikogram::Svg::Eps].each do |input|
+      transforms.each do |transform|
+        it "reports a singular #{transform} after a path point as a parsing error for #{input}" do
+          source = <<~PS
+            %!PS-Adobe-3.0#{' EPSF-3.0' if input == Eikogram::Svg::Eps}
+            %%BoundingBox: 0 0 100 100
+            10 10 moveto #{transform} 20 20 lineto stroke
+          PS
+          expect { input.from_content(source).to_pdf }
+            .to raise_error(Eikogram::Svg::ParsingError, /Singular PostScript path transform/)
+        end
+      end
     end
 
     it "preserves the source SVG's vertical flip in the PS projection" do

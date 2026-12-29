@@ -16,6 +16,8 @@ module Eikogram
 
       def to_pdf
         model = Eikogram::Emf.parse(content)
+        raise ParsingError, model.errors.first.message unless model.ok?
+
         Pdf.from_projection(:Emf, model) do |losses, record|
           losses.record("EMF record #{record.type_id}", nil, "unsupported record at byte #{record.offset}")
         end

@@ -21,6 +21,8 @@ module Eikogram
         pdf = from_content(io.string)
         projection.warnings.each { |warning| yield pdf.losses, warning }
         pdf
+      rescue Eikogram::Pdf::ValidationError => e
+        raise ParsingError, e.message
       end
 
       # The source constructs this PDF does not carry, see LossReport.

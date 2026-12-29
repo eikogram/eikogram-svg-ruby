@@ -106,7 +106,7 @@ module Eikogram
           when "TEXT" then @attributes.text(params, point(params.position))
           when "POLYGON" then @attributes.area { canvas.polygon(params.points.map { |p| point(p) }) }
           when "RECTANGLE" then @attributes.area { rectangle(params) }
-          when "CIRCLE" then @attributes.area { canvas.circle(*point(params.centre), params.radius.to_f) }
+          when "CIRCLE" then @attributes.area { circle(params) }
           when "ELLIPSE" then @attributes.area { ellipse(params) }
           else unsupported(element)
           end
@@ -122,18 +122,23 @@ module Eikogram
           canvas.rectangle(x, y, right - x, top - y)
         end
 
+        def circle(params)
+          radius = params.radius.to_f
+          ellipse_path(point(params.centre), [radius, 0], [0, radius])
+        end
+
         def ellipse(params)
           x, y = point(params.centre)
           (ax, ay), (bx, by) = params.conjugate_diameter_endpoints.map { |p| point(p) }
+          ellipse_path([x, y], [ax - x, ay - y], [bx - x, by - y])
+        end
+
+        def ellipse_path((x, y), (ux, uy), (vx, vy))
           # Each quarter runs from radius u to radius v, with tangents v
           # and -u. Map the cubic controls directly so the pen and graphics
           # state stay unchanged from path construction through painting.
-          ux = ax - x
-          uy = ay - y
-          vx = bx - x
-          vy = by - y
           k = 4 * (Math.sqrt(2) - 1) / 3
-          canvas.move_to(ax, ay)
+          canvas.move_to(x + ux, y + uy)
           4.times do
             canvas.curve_to(x + ux + (k * vx), y + uy + (k * vy),
                             x + vx + (k * ux), y + vy + (k * uy), x + vx, y + vy)

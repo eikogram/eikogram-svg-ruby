@@ -16,6 +16,9 @@ PDF matrices and preserve points already added to a path. The adapter
 resolves single-operator drawing aliases and the `6 array astore concat`
 procedure used by Cairo. Other procedures remain reported as losses.
 
+The CGM adapter draws circles with the same four cubic Bézier segments
+as ellipses to avoid the polygonal approximation in 0.8.16.
+
 The published 0.8.16 gem predates the adapters. Remove this directory and
 the conditional require in `lib/eikogram/svg/pdf.rb` when the minimum
 `eikogram-pdf` version ships all three projections with equivalent support.

@@ -4,6 +4,23 @@ All notable changes to `eikogram-svg` will be documented in this file.
 
 == [Unreleased]
 
+== [0.14.6] — 2026-12-29
+
+=== Added
+
+* The `svg_conform` lens is embedded in `eikogram-svg` as
+  `Eikogram::Svg::Conform` (#179), with
+  `Eikogram::Svg.validate(bytes, profile:)` and
+  `Eikogram::Svg.validate_file(path, profile:)` as the entry points
+  (default profile `:base`). The profiles, requirement/remediation code,
+  the shipped profile YAML, DTD data, specs and fixtures live under the
+  `Eikogram::Svg` namespace and the gem's own paths (`config/`, `data/`).
+  `Publish` and the Asciidoctor extension validate with the embedded lens,
+  so the SVG publish target no longer loads an optional validator gem. The
+  gem carries the lens dependencies (`lens_core ~> 0.1`,
+  `lutaml ~> 0.12.48`, `moxml ~> 0.6.55`, `rainbow`, `table_tennis`, and
+  `leptris` excluding 1.10.21.0).
+
 === Changed
 
 * The cross-gem lane builds and smokes the fleet's ten native platforms
@@ -23,6 +40,9 @@ All notable changes to `eikogram-svg` will be documented in this file.
   and `aarch64-mingw-ucrt` on the arm64 Windows runner. The mingw ARM64 row
   proves the byte-exact roundtrip alone: canon needs nokogiri, which ships no
   `aarch64-mingw-ucrt` gem.
+* The README, gemspec description and docs pages are refreshed for the
+  current gem (#180): the SVG model and manipulation, PNG/PDF output, the
+  publication pipeline and the embedded SVG conformance lens.
 
 == [0.14.5] — 2026-12-27
 

@@ -32,6 +32,41 @@ RSpec.describe Eikogram::Svg::Pdf do
     expect(pdf.losses.map(&:construct)).to include("def")
   end
 
+  it "maps PS StandardEncoding quotes and em dash to WinAnsi and advances by their glyph widths" do
+    source = <<~PS
+      %!PS-Adobe-3.0
+      /Helvetica findfont 10 scalefont setfont
+      0 20 moveto (`') show <D0A9C1> show (X) show
+    PS
+    pdf = Eikogram::Svg::Ps.from_content(source).to_pdf
+    page = Eikogram::Pdf.parse(pdf.content).pages.first
+
+    expect(pdf.losses).to be_empty
+    expect(page.decoded_content).to include("(\x91\x92) Tj".b, "(\x97'`) Tj".b)
+    # Helvetica widths in thousandths of an em: 222 + 222, then 1000 + 191 + 333.
+    widths = page.document.resolve(page.resources[:Font][:F1])[:Widths]
+    expect(widths.values_at(0x91, 0x92, 0x97, 0x27, 0x60)).to eq([222, 222, 1000, 191, 333])
+    expect(page.decoded_content).to include("4.44 20 Tm", "19.68 20 Tm")
+    expect(Eikogram::Pdf::Lens.validate(pdf.content).valid).to be(true)
+  end
+
+  it "keeps EPS Symbol codes and advances by their native widths" do
+    source = <<~EPS
+      %!PS-Adobe-3.0 EPSF-3.0
+      %%BoundingBox: 0 0 100 40
+      /Symbol findfont 10 scalefont setfont
+      0 20 moveto <27A9> show (A) show
+    EPS
+    pdf = Eikogram::Svg::Eps.from_content(source).to_pdf
+    page = Eikogram::Pdf.parse(pdf.content).pages.first
+
+    expect(pdf.losses).to be_empty
+    expect(page.decoded_content).to include("('\xA9) Tj".b, "11.92 20 Tm")
+    widths = page.document.resolve(page.resources[:Font][:F1])[:Widths]
+    expect(widths.values_at(0x27, 0xA9)).to eq([439, 753])
+    expect(Eikogram::Pdf::Lens.validate(pdf.content).valid).to be(true)
+  end
+
   it "projects all four non-SVG inputs using only the files shipped in the gem" do
     spec = Gem::Specification.load("eikogram-svg.gemspec")
     Dir.mktmpdir do |dir|

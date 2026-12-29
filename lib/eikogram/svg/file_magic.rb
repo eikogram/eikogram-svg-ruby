@@ -50,15 +50,26 @@ module Eikogram
       private
 
       def cgm?(beginning)
-        return true if beginning.match?(/\A\s*(?:%[^%]*%\s*)*BEGMF\b/i)
-
         # Binary BEGIN METAFILE has class 0, id 1 and five length bits.
-        # Confirm METAFILE VERSION after the variable-length name, including
-        # long-form partitions, before accepting such a short signature.
-        return false unless beginning.match?(/\A\x00[\x20-\x3f]/)
+        return binary_cgm?(beginning) if beginning.match?(/\A\x00[\x20-\x3f]/)
+
+        name = beginning[/\A[\s_$]*(?:%[^%]*%[\s_$]*)*(b[\w$]*)/i, 1]
+        return false unless name
 
         require "eikogram-cgm"
-        Eikogram::Cgm.parse(beginning).elements[1]&.name == "METAFILE VERSION"
+        names = Eikogram::Cgm::ClearText::Names
+        names.lookup(name) == names.lookup("BEGMF")
+      end
+
+      def binary_cgm?(beginning)
+        require "eikogram-cgm"
+        # Confirm a complete metafile name and a following element. The
+        # descriptor section (class 1) can start with any descriptor or be
+        # omitted entirely before BEGIN PICTURE.
+        first, following = Eikogram::Cgm.parse(beginning).elements
+        return false unless following && !first.decode_error
+
+        following.element_class == 1 || following.name == "BEGIN PICTURE"
       end
 
       def to_bytes(str)

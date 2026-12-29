@@ -8,12 +8,13 @@ module Eikogram
       # use the same Letter page as Document::Pages#add.
       class PostScript < Base
         Projection.require_optional("eikogram-postscript")
+        autoload :FontMetrics, File.expand_path("post_script/font_metrics", __dir__)
         autoload :Operands, File.expand_path("post_script/operands", __dir__)
         autoload :Path, File.expand_path("post_script/path", __dir__)
 
         UnsupportedOperator = Data.define(:operator, :body_index)
         Literals = Eikogram::Postscript::Model::Literals
-        private_constant :Literals, :Operands, :Path
+        private_constant :Literals, :FontMetrics, :Operands, :Path
 
         attr_reader :warnings
 
@@ -21,6 +22,7 @@ module Eikogram
           header = program.header
           box = header.bounding_box || header.hires_bounding_box || [0, 0, 612, 792]
           super(bbox: box, scale: 1, y_down: false)
+          document.fonts.extend(FontMetrics)
           @warnings = []
           @states = []
           @path = Path.new
@@ -181,7 +183,7 @@ module Eikogram
           encoding = document.fonts.encoding_for(font)
           return bytes unless encoding
 
-          source = Font::Encoding::StandardEncoding::TABLE
+          source = FontMetrics::STANDARD_ENCODING
           destination = Font::Encoding.reverse_table_for(encoding)
           bytes.each_byte.with_object("".b) do |code, text|
             byte = destination[source[code]]

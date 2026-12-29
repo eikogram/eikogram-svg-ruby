@@ -7,6 +7,10 @@ module and its adapters from `lib/eikogram/pdf/projection*` and
 `lib/pdfrb/projection/`. Their autoload paths resolve relative to the
 files here to keep this directory off the Ruby load path.
 
+The PostScript adapter also carries the StandardEncoding and font width
+changes from that revision's `font/encoding/standard_encoding.rb` and
+`document/fonts.rb`. They apply only to the adapter's own font registry.
+
 The published 0.8.16 gem predates the adapters. Remove this directory and
 the conditional require in `lib/eikogram/svg/pdf.rb` when the minimum
 `eikogram-pdf` version ships all three projections.

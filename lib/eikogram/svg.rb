@@ -57,6 +57,9 @@ module Eikogram
     autoload :FileMagic, "eikogram/svg/file_magic"
     autoload :Publish, "eikogram/svg/publish"
 
+    # The embedded SVG conformance lens (profiles, validation, remediation).
+    autoload :Conform, "eikogram/svg/conform"
+
     # Define additional module methods
     # The context (configuration, UI logger) is per Ractor: Ractor-local
     # storage (Ruby 3.4+; Thread.current[] is the pre-3.4 fallback). A
@@ -80,6 +83,20 @@ module Eikogram
 
     def self.image_resize(img, path, maxheight, maxwidth)
       Eikogram::Svg::ImageResize.new.call(img, path, maxheight, maxwidth)
+    end
+
+    # Validate SVG content (a String of XML, or a Moxml/Leptris document)
+    # against a conformance profile. The default profile is +base+; see
+    # Eikogram::Svg::Conform::Profiles for the shipped profiles. Returns an
+    # Eikogram::Svg::Conform::ValidationResult.
+    def self.validate(svg_content, profile: :base, **options)
+      Conform.validate(svg_content, profile: profile, **options)
+    end
+
+    # Validate the SVG document at +file_path+ against a conformance
+    # profile. Returns an Eikogram::Svg::Conform::ValidationResult.
+    def self.validate_file(file_path, profile: :base, **options)
+      Conform.validate_file(file_path, profile: profile, **options)
     end
   end
 end

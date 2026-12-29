@@ -22,7 +22,7 @@ module Eikogram
                 end
         raise ParsingError, model.errors.first.message unless model.valid?
 
-        Pdf.from_projection(Eikogram::Pdf::Projection::Cgm.new(model)) do |losses, element|
+        Pdf.from_projection(:Cgm, model) do |losses, element|
           losses.record(element.name, nil, "unsupported CGM element at byte #{element.offset}")
         end
       rescue Eikogram::Cgm::Error, Eikogram::Pdf::ValidationError => e

@@ -9,7 +9,13 @@ module Eikogram
 
       attr_writer :losses
 
-      def self.from_projection(projection)
+      def self.from_projection(adapter, model)
+        unless defined?(Eikogram::Pdf::Projection)
+          raise ConversionError, "This eikogram-pdf build lacks PDF projections. " \
+                                 "Use the eikogram-pdf Gemfile entry in the README."
+        end
+
+        projection = Eikogram::Pdf::Projection.const_get(adapter, false).new(model)
         io = StringIO.new("".b)
         projection.document.write(io: io)
         pdf = from_content(io.string)

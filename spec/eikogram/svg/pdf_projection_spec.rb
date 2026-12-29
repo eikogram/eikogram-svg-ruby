@@ -30,6 +30,12 @@ RSpec.describe Eikogram::Svg::Pdf do
     expect(pdf.losses.map(&:construct)).to include("def")
   end
 
+  it "explains how to install the projections when the PDF gem lacks them" do
+    hide_const("Eikogram::Pdf::Projection")
+    expect { Eikogram::Svg::Cgm.from_path("spec/examples/line.cgm").to_pdf }
+      .to raise_error(Eikogram::Svg::ConversionError, /eikogram-pdf Gemfile entry/)
+  end
+
   it "detects and projects a binary CGM just like its clear-text source" do
     source = Eikogram::Svg::Cgm.from_path("spec/examples/line.cgm")
     binary = Eikogram::Cgm.parse_cleartext(source.content).to_binary

@@ -16,7 +16,7 @@ module Eikogram
 
       def to_pdf
         program = Eikogram::Postscript.parse(content)
-        Pdf.from_projection(Eikogram::Pdf::Projection::PostScript.new(program)) do |losses, op|
+        Pdf.from_projection(:PostScript, program) do |losses, op|
           losses.record(op.operator, nil, "unsupported PostScript operator at body index #{op.body_index}")
         end
       rescue Eikogram::Postscript::Error => e

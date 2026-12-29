@@ -512,6 +512,27 @@ fn postscript_pdf_accepts_nested_procedures_and_literal_braces() {
 #[test]
 fn postscript_pdf_reads_binary_currentfile_data() {
     check_inline_data(b"currentfile 3 string readstring\n}\xff)\npop pop\n");
+    check_inline_data(b"currentfile 2 string readstring \xff{pop pop\ncurrentfile 1 string readstring\n}\npop pop\n");
+    check_inline_data(b"3 1 8 [3 0 0 1 0 0] {currentfile 3 string readstring pop} image\n}\xff)\n");
+}
+
+#[test]
+fn postscript_pdf_does_not_read_from_comments_strings_or_deferred_procedures() {
+    for prefix in [
+        "% currentfile 1 string readstring",
+        "(currentfile 1 string readstring) pop",
+        "/unused { currentfile 1 string readstring pop } def",
+        "/currentfile 1 string readstring",
+    ] {
+        let source = format!("%!PS\n{prefix}\n}}\nshowpage\n");
+        assert!(matches!(
+            convert(source.as_bytes(), Format::Ps, Format::Pdf),
+            Err(Error::Decode {
+                format: Format::Ps,
+                ..
+            })
+        ));
+    }
 }
 
 #[test]
@@ -531,6 +552,14 @@ fn postscript_pdf_does_not_report_ascii85_data_as_an_operator() {
 fn postscript_pdf_reads_ascii85_currentfile_data() {
     // ')' is a valid ASCII85 digit but a syntax error outside a string.
     check_inline_data(b"4 1 8 [4 0 0 1 0 0] currentfile /ASCII85Decode filter image\n)!!!!~>\n");
+    check_inline_data(b"currentfile /ASCII85Decode filter 4 string readstring\n)!!!!~>\npop pop\n");
+    check_inline_data(
+        b"<< /ImageType 1 /Width 4 /Height 1 /BitsPerComponent 8\n\
+        /ImageMatrix [4 0 0 1 0 0] /Decode [0 1]\n\
+        /DataSource currentfile /ASCII85Decode filter >> image\n)!!!!~>\n",
+    );
+    // The outer ASCII85 stream decodes to the ASCIIHex source "06>".
+    check_inline_data(b"1 1 8 [1 0 0 1 0 0] currentfile /ASCII85Decode filter /ASCIIHexDecode filter image\n0K))~>\n");
 }
 
 fn check_inline_data(data: &[u8]) {

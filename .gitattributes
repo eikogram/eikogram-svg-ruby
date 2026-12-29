@@ -2,3 +2,9 @@
 # platform: the serializer-fidelity gates compare bytes, so EOL conversion
 # (autocrlf on Windows runners) must not touch them.
 vectory-rs/testdata/** -text
+# The conformance data files are byte-compared fixtures: the coverage release
+# snapshot is compared byte for byte with its regenerated report, and the
+# vendored SVG 1.1 DTD is checked against its manifest SHA-256. EOL
+# conversion (autocrlf on Windows runners) must not touch them.
+data/coverage/profiles.yml -text
+data/svg_1_1/* -text

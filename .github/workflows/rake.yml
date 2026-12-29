@@ -20,6 +20,9 @@ jobs:
       submodules: true
       choco-cache: true
       private-fonts: false
+      # nokogiri 1.20.0 native build fails under MSVC (libiconv configure
+      # error); drop the Windows-only mswin-4.1 row (metanorma/ci#623).
+      excluded-rubies: '["mswin-4.1"]'
       cascade: false
     secrets:
       pat_token: ${{ secrets.EIKOGRAM_CI_PAT_TOKEN }}

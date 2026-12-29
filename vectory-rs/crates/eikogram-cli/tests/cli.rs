@@ -197,7 +197,7 @@ fn nonconforming_webcgm_exits_1_with_diagnostic() {
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
     assert!(text.contains("nonconformant"), "{text}");
-    assert!(text.contains("MissingProfileId"), "{text}");
+    assert!(text.contains("missing_profile_id"), "{text}");
 }
 
 #[test]
@@ -427,8 +427,8 @@ fn formats_lists_every_format_with_its_validator_and_profiles() {
         "cgm",
         "emf",
         "postscript",
-        "eikogram-pdf conformance",
-        "eikogram-cgm webcgm",
+        "eikogram-pdf-conform",
+        "eikogram-cgm-conform",
         "pdfa4, pdfua2, wtpdf",
         "eikogram-svg-conform",
     ] {

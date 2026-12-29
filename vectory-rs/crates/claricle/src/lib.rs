@@ -19,6 +19,12 @@
 //! [`Format`], and answers the converted bytes plus a
 //! [`LossReport`] (faithful or loud).
 //!
+//! [`conform`] takes the bytes, the source [`Format`], and an optional
+//! profile, and runs the format's standalone Rust conformance lens
+//! (`eikogram-pdf-conform`, `eikogram-cgm-conform`) returning a
+//! diagnostics-v1 [`lens_core::Report`]. A format with no Rust lens
+//! answers [`Error::NoConformLens`], never a fake pass.
+//!
 //! ## Format coverage
 //!
 //! The vector lane composes every implemented pair through the Eikogram
@@ -119,6 +125,8 @@ use eikopixel::{FromSurface, ToSurface};
 pub use eikogram::{Drawing, FromDrawing, LossEntry, LossReport, ToDrawing};
 pub use eikogram_svg::eikogram::SvgSource;
 pub use eikogram_svg::{Document as SvgDocument, Error as SvgError, Profile as SvgProfile};
+/// The diagnostics-v1 report model [`conform`] returns.
+pub use lens_core;
 
 /// A supported vector/raster/matrix format on the hub's boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -198,6 +206,13 @@ impl Format {
     pub fn has_matrix_projection(self) -> bool {
         matches!(self, Format::Qr)
     }
+
+    /// Whether the hub has a Rust conformance lens for this format
+    /// (composed by [`conform`]).
+    #[must_use]
+    pub fn has_conform_lens(self) -> bool {
+        matches!(self, Format::Pdf | Format::Cgm)
+    }
 }
 
 impl fmt::Display for Format {
@@ -206,7 +221,7 @@ impl fmt::Display for Format {
     }
 }
 
-/// The hub's conversion failure.
+/// The hub's conversion and conformance failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     /// No conversion is implemented for this pair yet.
@@ -217,6 +232,10 @@ pub enum Error {
     Projection { loss: LossReport },
     /// The target format serializer refused the projected drawing.
     Serialize { format: Format, detail: String },
+    /// The format has no Rust conformance lens in the hub.
+    NoConformLens { format: Format },
+    /// The named profile is not defined by the format's conformance lens.
+    UnknownProfile { format: Format, profile: String },
 }
 
 impl fmt::Display for Error {
@@ -244,6 +263,21 @@ impl fmt::Display for Error {
             Error::Projection { loss } => write!(f, "projection failed: {loss}"),
             Error::Serialize { format, detail } => {
                 write!(f, "cannot serialize {format} output: {detail}")
+            }
+            Error::NoConformLens { format } => {
+                write!(f, "no Rust conform lens for {format}")
+            }
+            Error::UnknownProfile { format, profile } => {
+                let known = conform_profiles(*format);
+                if known.is_empty() {
+                    write!(f, "unknown profile `{profile}` for {format}")
+                } else {
+                    write!(
+                        f,
+                        "unknown profile `{profile}` for {format}: known profiles: {}",
+                        known.join(", ")
+                    )
+                }
             }
         }
     }
@@ -316,6 +350,67 @@ pub fn supports(from: Format, to: Format) -> bool {
         return has_any_projection(from) && has_any_projection(to);
     }
     false
+}
+
+/// Checks `bytes` as `from` against the format's Rust conformance lens and
+/// returns a diagnostics-v1 [`lens_core::Report`].
+///
+/// `profile` names the profile to check; `None` runs the lens's default
+/// profile. The lenses composed are the standalone `eikogram-pdf-conform`
+/// (profiles `pdfa4`, `pdfua2`, `wtpdf`; default `structural`) and
+/// `eikogram-cgm-conform` (profile `webcgm21`; default).
+///
+/// # Errors
+///
+/// Returns [`Error::NoConformLens`] for a format with no Rust conformance
+/// lens (never a fake pass), [`Error::UnknownProfile`] when `profile` is
+/// not defined by the format's lens, and [`Error::Decode`] when the bytes
+/// cannot be parsed as `from`.
+pub fn conform(
+    bytes: &[u8],
+    from: Format,
+    profile: Option<&str>,
+) -> Result<lens_core::Report, Error> {
+    match from {
+        Format::Pdf => {
+            eikogram_pdf_conform::validate(bytes, profile).map_err(|error| match error {
+                eikogram_pdf_conform::Error::Decode(detail) => Error::Decode {
+                    format: from,
+                    detail,
+                },
+                eikogram_pdf_conform::Error::UnknownProfile { name } => Error::UnknownProfile {
+                    format: from,
+                    profile: name,
+                },
+            })
+        }
+        Format::Cgm => {
+            eikogram_cgm_conform::validate(bytes, profile).map_err(|error| match error {
+                eikogram_cgm_conform::Error::Decode(detail) => Error::Decode {
+                    format: from,
+                    detail,
+                },
+                eikogram_cgm_conform::Error::UnknownProfile { name } => Error::UnknownProfile {
+                    format: from,
+                    profile: name,
+                },
+            })
+        }
+        Format::Svg | Format::Emf | Format::Ps | Format::Png | Format::Dib | Format::Qr => {
+            Err(Error::NoConformLens { format: from })
+        }
+    }
+}
+
+/// The profile argument names the Rust conform lens defines for `format`.
+fn conform_profiles(format: Format) -> Vec<&'static str> {
+    match format {
+        Format::Pdf => eikogram_pdf_conform::known_profiles(),
+        Format::Cgm => vec![eikogram_cgm_conform::PROFILE_NAME],
+        Format::Svg | Format::Emf | Format::Ps | Format::Png | Format::Dib | Format::Qr => {
+            Vec::new()
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

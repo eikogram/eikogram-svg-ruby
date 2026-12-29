@@ -143,8 +143,10 @@ version = "0.4.2"
 dependencies = [
  "eikogram",
  "eikogram-cgm",
+ "eikogram-cgm-conform",
  "eikogram-emf",
  "eikogram-pdf",
+ "eikogram-pdf-conform",
  "eikogram-postscript",
  "eikogram-svg",
  "eikomatrix",
@@ -152,6 +154,7 @@ dependencies = [
  "eikopixel",
  "eikopixel-dib",
  "eikopixel-png",
+ "lens-core",
 ]
 
 [[package]]
@@ -224,10 +227,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "eikogram-cgm-conform"
+version = "0.1.0"
+source = "git+https://github.com/eikogram/eikogram-cgm?rev=d970127665cfdbd876e065d570e6b93e5205c163#d970127665cfdbd876e065d570e6b93e5205c163"
+dependencies = [
+ "eikogram-cgm",
+ "lens-core",
+]
+
+[[package]]
 name = "eikogram-cli"
 version = "0.1.0"
 dependencies = [
- "eikogram-cgm",
+ "claricle",
  "eikogram-emf",
  "eikogram-pdf",
  "eikogram-postscript",
@@ -258,6 +270,15 @@ dependencies = [
  "getrandom",
  "md-5",
  "sha2",
+]
+
+[[package]]
+name = "eikogram-pdf-conform"
+version = "0.1.0"
+source = "git+https://github.com/eikogram/eikogram-pdf?rev=6e6961f01095f46392ca528a393b06f00cb37929#6e6961f01095f46392ca528a393b06f00cb37929"
+dependencies = [
+ "eikogram-pdf",
+ "lens-core",
 ]
 
 [[package]]

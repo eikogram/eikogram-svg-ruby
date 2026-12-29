@@ -15,12 +15,14 @@ eikogram --version
 
 `validate` detects each file's format from its bytes — SVG, PDF, CGM
 (binary or clear text), EMF, PostScript/EPS — and runs the Rust validator
-that exists for that format in the family crates:
+that exists for that format. PDF and CGM run through `claricle::conform`
+over the standalone conformance lens crates and consume their
+diagnostics-v1 reports:
 
 | Format | Rust validator | Profiles |
 |---|---|---|
-| PDF | `eikogram-pdf` `conformance` lens | `pdfa4`, `pdfua2`, `wtpdf` |
-| CGM | `eikogram-cgm` `webcgm` (WebCGM 2.1) | `webcgm21` |
+| PDF | `eikogram-pdf-conform` (via `claricle::conform`) | `pdfa4`, `pdfua2`, `wtpdf` |
+| CGM | `eikogram-cgm-conform` (via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
 | SVG | none yet — the Ruby gem `eikogram-svg-conform` validates SVG | — |
 | EMF | none yet — the Ruby gem `eikogram-emf` has `Eikogram::Emf::Conformance` | — |
 | PostScript/EPS | none yet — the Ruby gem `eikogram-postscript` has `Eikogram::Postscript.validate` | — |
@@ -28,7 +30,9 @@ that exists for that format in the family crates:
 Where no Rust validator exists the file's status is `no_validator`, never
 `conformant`: the report says so and includes the parse-level check, and
 the command exits 2. Without `--profile`, PDF runs the structural parse
-check and CGM runs the WebCGM 2.1 profile.
+check and CGM runs the WebCGM 2.1 profile. CGM diagnostic codes are the
+snake-case codes of the lens (`missing_profile_id`,
+`webcgm.missing_profile_id`), matching the Ruby `eikogram-cgm-conform` gem.
 
 ## Exit codes
 

@@ -13,8 +13,12 @@
 # Both publish via their own release.yml (crates.io Trusted Publishing).
 #
 # Crates:
+#   lens-core       — the diagnostics-v1 report model shared by the Rust
+#                     conformance lenses (claricle/claricle#172), mirroring
+#                     the claricle/lens_core Ruby gem
 #   claricle        — the hub: the unified conversion entry point
-#                     (claricle::convert); composes the vector format
+#                     (claricle::convert) and conformance entry point
+#                     (claricle::conform); composes the vector format
 #                     projections (SVG, EMF, CGM, PDF) through eikogram and
 #                     the raster lane (PNG, DIB) through eikopixel
 #   emf88-parity    — the byte-parity acceptance harness (the emf#88 gate)
@@ -30,6 +34,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/lens-core",
     "crates/claricle",
     "crates/emf88-parity",
     "crates/emf90-parity",

@@ -478,6 +478,81 @@ fn postscript_pdf_rejects_invalid_program_bytes_and_parse_errors() {
 }
 
 #[test]
+fn postscript_pdf_rejects_unmatched_procedures_even_after_showpage() {
+    let mut missed = Vec::new();
+    for prefix in ["%!PS\n", SIMPLE_PS] {
+        for suffix in ["}", "{", "} {", "{ { }"] {
+            let source = format!("{prefix}{suffix}\n");
+            if !matches!(
+                convert(source.as_bytes(), Format::Ps, Format::Pdf),
+                Err(Error::Decode {
+                    format: Format::Ps,
+                    ..
+                })
+            ) {
+                missed.push(source);
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "expected PS decode errors for {missed:?}"
+    );
+}
+
+#[test]
+fn postscript_pdf_accepts_nested_procedures_and_literal_braces() {
+    let source = [SIMPLE_PS, "{ (}) { 1 } } % }\n"].concat();
+    assert_eq!(
+        convert(source.as_bytes(), Format::Ps, Format::Pdf).unwrap(),
+        convert(SIMPLE_PS.as_bytes(), Format::Ps, Format::Pdf).unwrap()
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_binary_currentfile_data() {
+    check_inline_data(b"currentfile 3 string readstring\n}\xff)\npop pop\n");
+}
+
+#[test]
+fn postscript_pdf_does_not_report_ascii85_data_as_an_operator() {
+    let source =
+        b"%!PS\n1 1 8 [1 0 0 1 0 0] currentfile /ASCII85Decode filter image\n!!!!!~>\nshowpage\n";
+    let (_, loss) = convert(source, Format::Ps, Format::Pdf).unwrap();
+    assert!(
+        !loss.entries().iter().any(|entry| {
+            entry.code == "operator-unsupported" && entry.detail.contains("!!!!!")
+        }),
+        "{loss}"
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_ascii85_currentfile_data() {
+    // ')' is a valid ASCII85 digit but a syntax error outside a string.
+    check_inline_data(b"4 1 8 [4 0 0 1 0 0] currentfile /ASCII85Decode filter image\n)!!!!~>\n");
+}
+
+fn check_inline_data(data: &[u8]) {
+    let mut source = b"%!PS\n".to_vec();
+    source.extend_from_slice(data);
+    source.extend_from_slice(b"0 0 moveto 10 10 lineto stroke\nshowpage\n");
+    let (pdf, _) = convert(&source, Format::Ps, Format::Pdf).unwrap();
+    let document = eikogram_pdf::parse(&pdf).unwrap();
+    let content = document.pages()[0].content_bytes().unwrap();
+    assert!(content.split(u8::is_ascii_whitespace).any(|op| op == b"S"));
+
+    source.extend_from_slice(b"}\n");
+    assert!(matches!(
+        convert(&source, Format::Ps, Format::Pdf),
+        Err(Error::Decode {
+            format: Format::Ps,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn lossy_postscript_keeps_the_projectable_content() {
     let program = SIMPLE_PS.replace("showpage", "0 0 100 100 shfill\nshowpage");
     for target in [Format::Svg, Format::Png] {

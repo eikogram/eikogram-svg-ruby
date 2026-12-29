@@ -27,6 +27,63 @@ RSpec.describe Eikogram::Svg::Pdf do
     end
   end
 
+  context "with PostScript coordinates" do
+    def stream(pdf)
+      Eikogram::Pdf.parse(pdf.content).pages.first.decoded_content
+    end
+
+    it "preserves the source SVG's vertical flip in the PS projection" do
+      pdf = Eikogram::Svg::Ps.from_path("spec/examples/svg2ps/ref.ps").to_pdf
+      expect(pdf.losses).to be_empty
+      expect(stream(pdf)).to start_with("1 0 0 -1 0 100 cm\n")
+      expect(stream(pdf)).to include("33 26 m\n78 26 l")
+    end
+
+    it "keeps the EMF flip through the EPS file's nested concat operations" do
+      pdf = Eikogram::Svg::Eps.from_path("spec/examples/emf2eps/ref.eps").to_pdf
+      expect(pdf.losses).to be_empty
+      expect(stream(pdf)).to start_with("1 0 0 -1 0 1275 cm\n")
+      expect(stream(pdf)).to include("413 325 m\n975 325 l")
+    end
+
+    it "translates and scales an EPS triangle to span (50,50) through (70,70)" do
+      source = <<~EPS
+        %!PS-Adobe-3.0 EPSF-3.0
+        %%BoundingBox: 0 0 100 100
+        50 50 translate 2 2 scale
+        newpath 0 0 moveto 10 0 lineto 10 10 lineto closepath fill
+      EPS
+      pdf = Eikogram::Svg::Eps.from_content(source).to_pdf
+      expect(stream(pdf)).to include("2 0 0 2 50 50 cm\n0 0 m\n10 0 l\n10 10 l\nh\nf")
+      expect(pdf.losses).to be_empty
+    end
+
+    it "applies a nonidentity concat only inside its saved graphics state" do
+      source = "gsave [0 1 -1 0 40 10] concat 1 2 3 4 rectfill grestore 5 6 7 8 rectfill"
+      pdf = Eikogram::Svg::Ps.from_content(source).to_pdf
+      expect(stream(pdf)).to include("q\n0 1 -1 0 40 10 cm\n1 2 3 4 re\nf\nQ\n5 6 7 8 re\nf")
+      expect(pdf.losses).to be_empty
+    end
+
+    it "keeps existing path points fixed when the coordinate system changes" do
+      source = "10 10 moveto 5 5 translate 2 2 scale 5 0 rlineto stroke"
+      pdf = Eikogram::Svg::Ps.from_content(source).to_pdf
+      # The original point stays at (10, 10) and the new endpoint is (20, 10).
+      expect(stream(pdf)).to include("2 0 0 2 5 5 cm\n2.5 2.5 m\n7.5 2.5 l\nS")
+    end
+
+    it "paints the strokes and filled outlines in the Cairo PS fixture through its bound procedures" do
+      pdf = Eikogram::Svg::Ps.from_path("spec/examples/ps2svg/img.ps").to_pdf
+      content = stream(pdf)
+      expect(content).to include("1 0 0 -1 0 721 cm", "1 0 0 -1 0 0 cm\n27 -603 m\n513 -603 l\nS")
+      expect(content.scan(/^S$/).size).to eq(30)
+      expect(content.scan(/ c$/).size).to eq(407)
+      expect(content).to include("207.742 413.004 m\nf")
+      expect(pdf.losses.map(&:construct) & %w[q Q cm m l c h S f]).to be_empty
+      expect(Eikogram::Pdf::Lens.validate(pdf.content).valid).to be(true)
+    end
+  end
+
   it "reports unsupported PostScript operators in the PDF losses" do
     pdf = Eikogram::Svg::Eps.from_path("spec/examples/eps2svg/img.eps").to_pdf
     expect(pdf.losses.map(&:construct)).to include("def")

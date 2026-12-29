@@ -54,6 +54,11 @@ module Eikogram
         end
 
         def draw(op, index)
+          if %w[translate scale concat].include?(op.visit_name)
+            return transform(op, index)
+          end
+
+          flush_transform
           case op.visit_name
           when "newpath" then @path = Path.new
           when "moveto" then @path.move_to(op.x, op.y)
@@ -83,6 +88,33 @@ module Eikogram
             @operands.invalidate(op)
             unsupported(op, index)
           end
+        end
+
+        # Compose in PostScript order and emit one PDF cm before the next
+        # drawing or graphics-state operator. PDF q/Q then scope the CTM.
+        def transform(operator, index)
+          matrix = case operator.visit_name
+                   when "translate" then Model::Matrix.translate(operator.tx, operator.ty)
+                   when "scale" then Model::Matrix.scale(operator.sx, operator.sy)
+                   when "concat"
+                     array = operator.matrix
+                     unless array.is_a?(Literals::ArrayLiteral) && array.length == 6 && array.all?(Literals::Number)
+                       return unsupported(operator, index)
+                     end
+
+                     Model::Matrix.new(*array.map(&:value))
+                   end
+          @pending = @pending ? @pending * matrix : matrix
+        end
+
+        def flush_transform
+          return unless @pending
+
+          unless @pending.identity?
+            @path.rebase(@pending)
+            canvas.concat(*@pending.to_a)
+          end
+          @pending = nil
         end
 
         def unsupported(op, index)

@@ -11,6 +11,11 @@ The PostScript adapter also carries the StandardEncoding and font width
 changes from that revision's `font/encoding/standard_encoding.rb` and
 `document/fonts.rb`. They apply only to the adapter's own font registry.
 
+Local PostScript changes compose `translate`, `scale` and `concat` into
+PDF matrices and preserve points already added to a path. The adapter
+resolves single-operator drawing aliases and the `6 array astore concat`
+procedure used by Cairo. Other procedures remain reported as losses.
+
 The published 0.8.16 gem predates the adapters. Remove this directory and
 the conditional require in `lib/eikogram/svg/pdf.rb` when the minimum
-`eikogram-pdf` version ships all three projections.
+`eikogram-pdf` version ships all three projections with equivalent support.

@@ -58,6 +58,14 @@ RSpec.describe Eikogram::Svg::FileMagic do
         end
       end
 
+      it "detects binary CGM when the first descriptor extends beyond the sniffed prefix" do
+        require "eikogram-cgm"
+        text = source.sub("MFVERSION 1;", "MFDESC '#{'d' * 6000}';")
+        binary = Eikogram::Cgm.parse_cleartext(text).to_binary
+        expect(binary.bytesize).to be > 4096
+        expect_cgm(binary)
+      end
+
       %w[BEGMETAFILE BEGINMETAFILE Begin_Meta$File].each do |name|
         it "recognizes the clear-text #{name} spelling" do
           expect_cgm(source.sub("BEGMF", name))

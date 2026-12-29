@@ -13,9 +13,12 @@ module Eikogram
             moveto lineto curveto rmoveto rlineto rcurveto arc arcn
             rectfill rectstroke rectclip setrgbcolor setcmykcolor setgray
             setlinewidth setlinecap setlinejoin setmiterlimit setdash
-            findfont scalefont setfont show
+            findfont scalefont setfont show translate scale concat
           ].freeze
-          private_constant :CONSUMERS
+          DRAWING_OPERATORS = (CONSUMERS + %w[
+            newpath closepath fill eofill stroke clip eoclip gsave grestore
+          ]).freeze
+          private_constant :CONSUMERS, :DRAWING_OPERATORS
 
           def initialize
             @values = []
@@ -50,8 +53,12 @@ module Eikogram
             @invalid = false
             case op.visit_name
             when "add", "sub", "mul", "div" then calculate(op.keyword)
-            when "def" then define_number
-            when "unknown" then result(@names[op.keyword])
+            when "def" then define_operand
+            when "invoke_procedure" then invoke(op.procedure)
+            when "unknown"
+              return :consumed if op.keyword == "bind" && peek.is_a?(Literals::Procedure)
+
+              result(@names[op.keyword])
             when *CONSUMERS
               # A hand-built body can contain just the populated operators.
               # Only font selection still has a result to pass along then.
@@ -89,7 +96,46 @@ module Eikogram
 
           private
 
-          def define_number
+          # The parser links a call to its procedure. Resolve drawing aliases
+          # against the caller's operands, never the parser's placeholders.
+          # Do not descend into arbitrary procedures or recursive calls.
+          def drawing_alias(procedure)
+            body = procedure.body
+            target = body.last
+            return unless target.is_a?(Eikogram::Postscript::Model::Operator)
+            return target if body.size == 1 && DRAWING_OPERATORS.include?(target.visit_name)
+
+            # A six-operand matrix shorthand, e.g. { 6 array astore concat }.
+            return unless body.size == 4 && target.visit_name == "concat"
+            return unless body.first.is_a?(Literals::Number) && body.first.value == 6
+            return unless body[1].is_a?(Eikogram::Postscript::Model::UnknownOperator) && body[1].keyword == "array"
+
+            target if body[2].is_a?(Eikogram::Postscript::Model::Operators::Container::Astore)
+          end
+
+          def invoke(procedure)
+            target = drawing_alias(procedure)
+            unless target
+              @values.clear
+              return
+            end
+            return resolve(target) if procedure.length == 1
+
+            values = Array.new(6) { pop_number }.reverse
+            return if @invalid
+
+            target.class.new(matrix: Literals::ArrayLiteral.new(values.map { |value| Literals::Number.new(value) }))
+          end
+
+          def define_operand
+            if peek.is_a?(Literals::Procedure)
+              procedure = pop
+              key = pop
+              return :consumed if key.is_a?(Literals::Name) && key.literal? && drawing_alias(procedure)
+
+              return
+            end
+
             value = pop_number
             key = pop
             return unless key.is_a?(Literals::Name) && key.literal?

@@ -63,13 +63,13 @@ module Eikogram
 
       def binary_cgm?(beginning)
         require "eikogram-cgm"
-        # Confirm a complete metafile name and a following element. The
-        # descriptor section (class 1) can start with any descriptor or be
-        # omitted entirely before BEGIN PICTURE.
-        first, following = Eikogram::Cgm.parse(beginning).elements
-        return false unless following && !first.decode_error
+        # Only the next header must fit in the prefix. A class 1 descriptor
+        # can span many partitions, or BEGIN PICTURE can follow immediately.
+        first = Eikogram::Cgm.parse(beginning).elements.first
+        return false unless first && !first.decode_error
 
-        following.element_class == 1 || following.name == "BEGIN PICTURE"
+        header = beginning.unpack1("n", offset: first.wire.bytesize)
+        header && (header >> 12 == 1 || header >> 5 == 3)
       end
 
       def to_bytes(str)

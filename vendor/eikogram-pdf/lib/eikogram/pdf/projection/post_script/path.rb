@@ -45,6 +45,26 @@ module Eikogram
             offsets.each_slice(2).flat_map { |dx, dy| [point[0] + dx, point[1] + dy] }
           end
 
+          # PostScript fixes each point in device space when it is added.
+          # Express the buffered points in the new user space so a later
+          # transform cannot move earlier segments when we replay the path.
+          def rebase(matrix)
+            return if @segments.empty?
+
+            a, b, c, d, e, f = matrix.to_a
+            det = (a * d) - (b * c)
+            raise ValidationError, "Singular PostScript path transform" if det.zero?
+
+            inverse = Model::Matrix.new(d / det, -b / det, -c / det, a / det,
+                                        ((c * f) - (d * e)) / det, ((b * e) - (a * f)) / det)
+            @point = inverse.transform_point(*@point)
+            @start = inverse.transform_point(*@start) if @start
+            @segments.map! do |method, *coords|
+              points = coords.each_slice(2).flat_map { |x, y| inverse.transform_point(x, y) }
+              [method, *points]
+            end
+          end
+
           def draw(canvas)
             @segments.each { |method, *args| canvas.public_send(method, *args) }
           end

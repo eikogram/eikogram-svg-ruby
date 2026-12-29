@@ -223,6 +223,38 @@ profiles are `graft` (`graft_into`), `svg_cleanup` (`disambiguate`,
 `suffix_classes`, `bind_namespaces`) and `graft_then_svg_cleanup`. `#call` or
 `#apply` takes the XML string and returns the transformed string.
 
+=== Standoc migration boundary
+
+A caller that works on its own document object maps and grafts the complete host once, and then processes the selected SVG elements in document order. The caller preserves its own sequential collision map and does not use the batch helper `SvgIdDisambiguator.duplicate_ids` for that compatibility flow.
+
+The following example is the documented migration, and the specification suite of the gem executes this block against a host that carries inherited namespaces and repeated root identifiers.
+
+[source,ruby]
+----
+mapped = Eikogram::Svg::SvgMapping.new(original_host).call.to_xml
+grafted = Eikogram::Svg::SvgTransform.graft_into(host_content: original_host).call(mapped)
+document = Leptris::XML.parse(grafted)
+collisions = {}
+document.xpath("//*[local-name()='svg' and not(ancestor::*[local-name()='svg'])]").each_with_index do |svg, index|
+  # Make inherited namespace bindings explicit before serializing this subtree.
+  declared_prefixes = svg.namespace_definitions.map(&:prefix)
+  svg.namespaces.each do |name, uri|
+    prefix = name == "xmlns" ? nil : name.delete_prefix("xmlns:")
+    next if declared_prefixes.include?(prefix)
+
+    svg.add_namespace_definition(prefix, uri)
+  end
+  pipeline = Eikogram::Svg::SvgTransform.disambiguate(index: index, duplicate_ids: collisions) >>
+    Eikogram::Svg::SvgTransform.suffix_classes(index: index) >>
+    Eikogram::Svg::SvgTransform.bind_namespaces(bind: { "xlink" => "http://www.w3.org/1999/xlink" })
+  cleaned = pipeline.call(svg.to_xml)
+  Leptris::XML.parse(cleaned).xpath("//*[@id]").each { |node| collisions[node["id"]] = true }
+  svg.replace(cleaned)
+end
+----
+
+Each pipeline retains the collision map as it existed at construction. The first occurrence of a repeated root identifier stays unchanged, and each later occurrence receives its positional suffix. A selected SVG element has to carry the namespace declarations that are in its scope across the string boundary, because a declaration inherited from the host is otherwise lost when the subtree is serialized.
+
 == Eikogram::Svg::FileMagic
 
 `FileMagic.detect(path)` returns `:eps`, `:ps`, `:emf`, `:png`, `:svg` or

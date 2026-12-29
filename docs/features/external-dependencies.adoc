@@ -6,141 +6,98 @@ nav_order: 3
 ---
 = External Dependencies
 
-This page states what a host has to provide before Eikogram::Svg can convert a drawing.
+This page states what a host has to provide before Eikogram::Svg can load, render and validate an SVG document.
 
 == Purpose
 
-This page answers one question, which is what has to be installed on a machine before Eikogram::Svg performs a conversion. The answer is short for the vector conversions and has one qualification for PNG rendering, and the page states both parts so that a reader does not install software that the gem does not need.
+This page answers one question, which is what has to be installed on a machine
+before Eikogram::Svg works. The answer is a Ruby interpreter and the gems that
+the gem declares, and one qualification applies to PNG rendering, which the
+page states alongside the rest.
 
 == What the host has to provide
 
-The host has to provide a Ruby interpreter and nothing else. Eikogram::Svg does not require a vector editor, a PostScript interpreter, or any other conversion tool. The gem specification declares no such dependency, and the source of the gem contains no reference to Inkscape, to Ghostscript, or to an environment variable that would name a path to either program. Every conversion happens inside the Ruby interpreter.
-
-That absence is the design and not an omission. A conversion that drives an external program produces bytes that depend on the version of that program, and it places a graphical application on every machine that converts a file. Eikogram::Svg instead converts between typed models of the formats, which makes the output depend on the gem and its declared dependencies alone.
-
-== The Ruby version
-
-The gem declares Ruby 3.1 or later as its `required_ruby_version`, and two of its dependencies declare a higher floor. The `svgpng` dependency declares Ruby 3.2 or later, and the `fontisan` gem that `emfsvg` brings declares Ruby 3.2 or later as well. A Ruby of version 3.2 or later is therefore what the complete dependency set resolves on, and the floor of 3.1 that the gem itself declares is not sufficient to install the gem together with its PNG renderer.
+The host has to provide a Ruby interpreter of version 3.2 or later. Eikogram::Svg
+does not require a vector editor, a PostScript interpreter, or any other
+conversion tool, and no operation starts a process outside the Ruby interpreter.
+Every rendering and validation runs inside the Ruby process.
 
 == The dependencies that Bundler installs
 
-The following gems are runtime dependencies of Eikogram::Svg, and one `bundle install` provides all of them.
+The following gems are runtime dependencies of Eikogram::Svg, and one
+`bundle install` provides all of them.
 
 [cols="2,3",options="header"]
 |===
 |Dependency|Requirement and purpose
 
-|`postsvg`
-|`~> 0.3`. Converts PostScript and EPS to SVG, and SVG to PostScript and EPS. The gem brings `postscript`, which holds the typed PostScript model that the converter builds and serializes.
+|`base64`
+|Encodes and decodes the payload of a data URI.
 
-|`emfsvg`
-|`~> 0.1` and at least 0.1.2. Converts EMF to SVG and SVG to EMF. The gem brings `emf`, which holds the typed EMF record model.
+|`crass`
+|`~> 1.0`, at least 1.0.7. Parses the CSS selectors whose class names the SVG transforms suffix.
 
-|`svgpng`
-|`~> 0.1.0`. Renders SVG bytes to PNG bytes. This is the only compiled component.
+|`eikogram-pdf`
+|At least 0.8.14. Renders SVG to PDF documents.
+
+|`image_size`
+|At least 3.2.0. Reads the pixel dimensions of a rendered image.
+
+|`lens_core`
+|`~> 0.1`. Renders the canonical diagnostics reports of the embedded conformance lens.
 
 |`leptris`
-|`~> 1.9.399`. Parses and serializes the XML of SVG documents and of the documents that the SVG mapping processes.
+|`~> 1.10.1`, excluding 1.10.21.0. Parses and serializes the XML of SVG documents.
 
-|`yeptris`
-|`~> 0.6.56.1`. Reads the YAML of an optional configuration file.
+|`lutaml`
+|`~> 0.12.48`. Loads the profile declarations of the conformance lens.
+
+|`marcel`
+|`~> 2.1.0`. Detects the media type of a file that the data-URI helpers encode.
+
+|`moxml`
+|`~> 0.6.55`. XML document abstraction used by the conformance lens.
+
+|`rainbow`
+|Colours the terminal output of the conformance lens's command-line interface.
+
+|`svgpng`
+|`~> 0.1.0`. Renders SVG bytes to PNG bytes. This is a compiled component.
+
+|`table_tennis`
+|Formats the tables of the conformance lens's command-line interface.
 
 |`thor`
 |`~> 1.0`. Declares the options of the `eikogram-svg` program.
 
-|`crass`
-|`~> 1.0` and at least 1.0.7. Parses the CSS selectors whose class names the SVG transforms suffix.
-
-|`image_size`
-|At least 3.2.0. Reads the pixel dimensions of a rendered PNG image.
-
-|`marcel`
-|`~> 1.0`. Detects the media type of a file that the data-URI helpers encode.
-
-|`base64`
-|Unconstrained. Encodes and decodes the payload of a data URI.
+|`yeptris`
+|`~> 0.6.56`. Reads the YAML of the conformance profiles and of an optional configuration file.
 |===
-
-None of those dependencies is an optional compile tool, and none of them requires a compiler at installation except the platform packages of `svgpng`, which ship a compiled library instead of compiling one.
-
-The gem does not depend on `moxml` and does not depend on `nokogiri`. Both appear in the development Gemfile of the repository, because the test suite exercises the SVG mapping against a document object from each library. The mapping itself works with any object that responds to `to_xml`, and it writes back into a caller's document when that document is a `Moxml::Node` or a `Nokogiri::XML::Node` and the library is already loaded in the caller's process.
 
 == When a native package applies
 
-One operation in Eikogram::Svg needs a compiled library, which is PNG rendering. The renderer belongs to the `svgpng` dependency, and that dependency is packaged per platform.
+One operation needs a compiled library, which is PNG rendering. The renderer
+belongs to the `svgpng` dependency, and that dependency is packaged per
+platform. The seven native targets are `arm64-darwin`, `x86_64-darwin`,
+`x86_64-linux`, `aarch64-linux`, `x86_64-linux-musl`, `aarch64-linux-musl` and
+`x64-mingw-ucrt`, and no compiler is involved at installation.
 
-The seven native targets are `arm64-darwin`, `x86_64-darwin`, `x86_64-linux`, `aarch64-linux`, `x86_64-linux-musl`, `aarch64-linux-musl` and `x64-mingw-ucrt`. On one of those targets RubyGems selects the native package of `svgpng`, and PNG rendering works as soon as the gem is installed. No compiler runs, and no renderer has to be installed separately.
+On any other platform RubyGems selects the `ruby` shell package of the same
+version. That package carries the Ruby interface of the renderer and no compiled
+library. Requiring Eikogram::Svg still works, the SVG model, conformance lens
+and PDF output still work, and a request for PNG output raises
+`Eikogram::Svg::UnsupportedPlatformError`.
 
-On any other platform RubyGems selects the `ruby` shell package of `svgpng` at the same version. That package carries the Ruby interface of the renderer and no compiled library. The consequence for the caller is the following.
+== The optional PNG validator
 
-* Requiring Eikogram::Svg works, and no error is raised at that moment.
-* Every conversion between EPS, PS, EMF and SVG works, because those conversions never load the renderer.
-* A request for PNG output raises `Eikogram::Svg::UnsupportedPlatformError`, which the command line reports with exit status 5.
+`Eikogram::Svg::Publish` validates the PNG files that it writes with the
+`eikopixel-png` gem when the `print` target is requested. The gem is not a
+runtime dependency; add it to the Gemfile of a consumer that publishes PNG
+output. SVG validation uses the embedded conformance lens and needs no separate
+gem.
 
-The renderer is loaded when PNG output is requested and not when Eikogram::Svg is required. A caller who never requests PNG therefore never loads the compiled library.
+== See also
 
-== The optional engine of the transform pipeline
-
-A second compiled component exists, and it serves the SVG transform pipeline rather than a format conversion. `Eikogram::Svg::Runtime` executes a pipeline either in Ruby or through the compiled engine of the `claricle-ffi` library, and the variable `EIKOGRAM_SVG_RUNTIME` selects the engine.
-
-The default value `auto` uses the compiled engine when its library loads and uses Ruby otherwise, so a machine without the library loses no capability. The value `ruby` never touches the compiled engine, and the value `native` demands the engine and raises `Eikogram::Svg::Runtime::EngineUnavailableError` when it is absent.
-
-No format conversion consults that engine. The conversion methods of the four vector classes always run in Ruby through the transformers, and the engine is reachable only through `Eikogram::Svg::Runtime`.
-
-The library is looked up in three places, which are the exact path that `EIKOGRAM_SVG_NATIVE_LIB` names, the `lib/eikogram/svg/native` directory of an installed platform gem, and the build directory of a working checkout. A library that is absent is the designed fallback in `auto` mode, and a library that is present but fails to load raises an error rather than selecting Ruby silently.
-
-The compiled engine opens in the main Ractor only, because the Fiddle library that binds it refuses to run in a worker Ractor. A worker Ractor therefore has no compiled engine of its own: `auto` dispatches it to Ruby, and `native`, or a profile that exists in the compiled engine only, raises `Eikogram::Svg::Runtime::EngineUnavailableError` with a message that names the Ractor as the reason. The engine a Ractor selected is recorded in the context of that Ractor (`Eikogram::Svg.context`), together with the configuration and the logger.
-
-== What the gem reads from the environment
-
-Eikogram::Svg reads three environment variables, and the following table states the effect of each.
-
-[cols="2,3",options="header"]
-|===
-|Variable|Effect
-
-|`EIKOGRAM_SVG_LOG`
-|Sets the initial level of the logger that `Eikogram::Svg.ui` returns. The default level is `WARN`. The `eikogram-svg` program resets the level to `INFO` after it has loaded the gem.
-
-|`EIKOGRAM_SVG_RUNTIME`
-|Selects the engine of the SVG transform pipeline. The value is `auto`, `ruby` or `native`, and the default is `auto`.
-
-|`EIKOGRAM_SVG_NATIVE_LIB`
-|Names the exact file path of the compiled engine library. When the variable is set, no other location is searched.
-|===
-
-The gem also ships `Eikogram::Svg::Configuration`, which records a timeout, a cache lifetime, a cache switch, a temporary directory and a verbosity flag, and which a caller can populate from `EIKOGRAM_SVG_TIMEOUT`, `EIKOGRAM_SVG_CACHE_TTL`, `EIKOGRAM_SVG_CACHE_ENABLED`, `EIKOGRAM_SVG_TEMP_DIR` and `EIKOGRAM_SVG_VERBOSE` or from a YAML file. No conversion path in this version reads those values, because no conversion starts an external process that a timeout could bound.
-
-Eikogram::Svg does not read `INKSCAPE_PATH` and does not read `GHOSTSCRIPT_PATH`. Those variables belonged to an earlier architecture of the gem, which drove external conversion tools, and the current gem contains no code that consults them.
-
-== Continuous integration
-
-A build machine needs no preparation beyond Ruby and Bundler, because the gem installs its own transformers.
-
-[source,yaml]
-----
-- name: Set up Ruby
-  uses: ruby/setup-ruby@v1
-  with:
-    ruby-version: '3.3'
-    bundler-cache: true
-
-- name: Convert a drawing
-  run: bundle exec eikogram-svg -f svg -o diagram.svg diagram.eps
-----
-
-The `DISPLAY` variable that an earlier architecture required is no longer relevant, because Eikogram::Svg starts no graphical program and a headless machine needs no display configuration.
-
-== Troubleshooting
-
-A host that reports `Eikogram::Svg::UnsupportedPlatformError` on a PNG request is not one of the seven native targets. The vector conversions continue to work, and link:../../reference/png/[PNG output] states the consequence in full.
-
-A host that reports `Eikogram::Svg::RendererLoadError` on a PNG request has a native package that cannot be loaded. The error names the cause that the renderer reported, and reinstalling the gem so that RubyGems selects the package of the platform is the remedy.
-
-A host that reports `LoadError` for a transformer has an incomplete installation. The remedy is `bundle install`, which installs every dependency of the gem specification.
-
-== Next steps
-
-* link:../../getting-started/installation/[Installation] installs the gem and verifies the installation.
-* link:../../reference/png/[PNG output] documents the renderer and the platform packages.
-* link:../../understanding/transformers/[Transformer architecture] states how each transformer is built.
+* link:../reference/cli/[Command-line reference] states the exit statuses.
+* link:../guides/error-handling/[Error handling] lists every error class.
+* link:../reference/png/[PNG output] states the renderer contract.

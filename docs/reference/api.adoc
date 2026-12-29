@@ -10,448 +10,244 @@ This page documents the public Ruby interface of Eikogram::Svg.
 
 == Purpose
 
-This page records every public class of the `Eikogram::Svg` module with its factory methods, its conversion methods and its properties. The page documents the interface as it behaves in version 0.13.4, and every statement on the page is a statement about a method that the gem defines.
-
-== How to load the gem
-
-A caller requires the gem, which defines the module, the error classes and the version, and which registers the remaining classes for loading on first use.
+This page records every public class of Eikogram::Svg with its factory
+methods, its output methods and its properties. Requiring the gem loads the
+SVG model, the renderers, the publication pipeline and the embedded conformance
+lens:
 
 [source,ruby]
 ----
 require "eikogram/svg"
-----
-
-The two vector transformers are not loaded at that moment. Each of them takes seconds to load, so the gem loads a transformer when a conversion needs it. A caller who only requires the gem and reads a version therefore pays nothing for the transformers.
-
-== The class hierarchy
-
-[source,text]
-----
-Eikogram::Svg::Image
-├── Eikogram::Svg::Vector
-│   ├── Eikogram::Svg::Eps
-│   ├── Eikogram::Svg::Ps
-│   ├── Eikogram::Svg::Emf
-│   └── Eikogram::Svg::Svg
-├── Eikogram::Svg::Png
-└── Eikogram::Svg::Datauri
 ----
 
 == Eikogram::Svg::Image
 
-The base class of every image object. It holds the bytes of a drawing and the two paths that record where the bytes came from and where they were written.
+The base class of every image object.
 
-Class methods::
+[cols="1,3",options="header"]
+|===
+|Method|Description
 
-`from_path(path)` reads a file in binary mode and records the path as the `initial_path` of the object. `from_content(content)` builds the object from a string.
+|`Image.from_path(path)`
+|Reads the bytes of the file at `path` and records `initial_path`.
 
-`Eikogram::Svg::Image` does not detect the format of a file and does not convert. `Eikogram::Svg::Image.from_path` returns a plain `Eikogram::Svg::Image` whatever the file contains, and that object has no conversion method. Format detection is `Eikogram::Svg::FileMagic.detect`, which the section on that class documents.
+|`Image.from_content(content)`
+|Wraps `content` without a path.
 
-Instance methods::
+|`Image#content`
+|The bytes or string that the object wraps.
 
-`content` returns the bytes of the drawing. `size` returns the number of those bytes. `initial_path` returns the path that the object was loaded from. `path` and `file_size` return the path and the size of the last write, and both raise `Eikogram::Svg::NotWrittenToDiskError` before the first write. `write(path = nil)` writes the bytes and returns the object.
+|`Image#initial_path`
+|The path that the object was read from, or `nil`.
+
+|`Image#size`
+|The byte size of `content` in memory.
+
+|`Image#file_size`
+|The byte size of the file at `path`; raises `NotWrittenToDiskError` before the first write.
+
+|`Image#write(path = nil)`
+|Writes `content` to `path` or to the temporary file of the object, and returns the object.
+
+|`Image#path`
+|The path of the last write; raises `NotWrittenToDiskError` before the first write.
+|===
 
 == Eikogram::Svg::Vector
 
-The parent of the four vector classes. It declares what a vector drawing has in common and raises `Eikogram::Svg::NotImplementedError` for what a subclass has to supply.
-
-Class methods::
-
-`from_datauri(uri)` decodes a data URI and returns a vector object of the class that the media type of the URI selects. `default_extension` and `mimetype` raise `Eikogram::Svg::NotImplementedError` until a subclass declares them.
-
-Instance methods::
-
-`to_uri` returns a `Eikogram::Svg::Datauri` that holds the drawing. `mime` returns the media type of the class. `width` and `height` raise `Eikogram::Svg::NotImplementedError` until a subclass reads a real size from its format.
-
-== Eikogram::Svg::Eps
-
-Encapsulated PostScript. The media type is `application/postscript` and the default extension is `eps`.
-
-Class methods::
-
-`from_path`, `from_content` and `from_datauri` behave as the base classes define them. `from_node(node)` reads an XML element that either contains the drawing inline or names it in a `src` attribute, and it resolves a data URI when the attribute holds one.
-
-Instance methods::
-
-`to_ps`, `to_emf`, `to_svg` and `to_png` convert the drawing. `width` and `height` read the `%%BoundingBox` comment, and both raise `Eikogram::Svg::NotImplementedError` when the comment is absent.
-
-[source,ruby]
-----
-eps = Eikogram::Svg::Eps.from_path("diagram.eps")
-eps.width      # the width that the bounding box declares
-eps.to_svg     # a Eikogram::Svg::Svg
-----
-
-== Eikogram::Svg::Ps
-
-Plain PostScript. The media type is `application/postscript` and the default extension is `ps`.
-
-The class declares the same class methods and the same instance methods as `Eikogram::Svg::Eps`, with `to_eps` in place of `to_ps`. The two classes differ in the encapsulation of the file that they read and write, and not in the conversion code that they run.
-
-[source,ruby]
-----
-ps = Eikogram::Svg::Ps.from_path("diagram.ps")
-ps.to_eps      # a Eikogram::Svg::Eps
-----
-
-== Eikogram::Svg::Emf
-
-Enhanced Metafile. The media type is `image/emf`, and the class declares `application/x-msmetafile` as an alternative media type.
-
-Class methods::
-
-`from_path`, `from_content` and `from_datauri` behave as the base classes define them. `from_node(node)` reads an XML element that names the drawing in a `src` attribute. `all_mimetypes` returns the media type together with the alternative.
-
-Instance methods::
-
-`to_eps`, `to_ps`, `to_svg` and `to_png` convert the drawing. `width` and `height` read the bounds that the header of the metafile declares, and both raise `Eikogram::Svg::NotImplementedError` when the header cannot be parsed.
-
-[source,ruby]
-----
-emf = Eikogram::Svg::Emf.from_path("chart.emf")
-emf.width      # the width that the header bounds declare
-emf.to_svg     # a Eikogram::Svg::Svg
-----
+The base class of vector content. It adds `from_datauri(uri)`, `mime`, `width`,
+`height` and `to_uri`. Its concrete subclass in this gem is `Eikogram::Svg::Svg`.
 
 == Eikogram::Svg::Svg
 
-Scalable Vector Graphics. The media type is `image/svg+xml` and the default extension is `svg`.
+The SVG document model.
 
-The class validates its content when the content is assigned. `SvgInputPolicy` inspects the raw bytes for a DOCTYPE with an internal subset and raises `Eikogram::Svg::ForbiddenExternalReferenceError` before any parser can discard a DTD or expand an entity. The class then parses the content, raises `Eikogram::Svg::ParsingError` when the content has no root, and stores the serialized root element. The XML declaration is not stored, because a declaration inside another XML document breaks the markup of that document.
+[cols="1,3",options="header"]
+|===
+|Method|Description
 
-Class methods::
+|`Svg.default_extension` / `Svg.mimetype`
+|`"svg"` and `"image/svg+xml"`.
 
-`from_path`, `from_content` and `from_datauri` behave as the base classes define them. `from_node(node)` reads the drawing from the children of an element whose first child is an `svg` element, and otherwise resolves the `src` attribute of that element.
+|`Svg.from_path(path)` / `Svg.from_content(content)` / `Svg.new(content, initial_path = nil)`
+|Builds an SVG object. The content is validated by `SvgInputPolicy`: a DOCTYPE internal subset and external references are rejected.
 
-Instance methods::
+|`Svg.from_datauri(uri)`
+|Decodes an `image/svg+xml` data URI.
 
-`to_eps`, `to_ps`, `to_emf` and `to_png` convert the drawing. `width` and `height` read the `width` and `height` attributes of the root element and then the `viewBox`, and both raise `Eikogram::Svg::NotImplementedError` when neither declares a size.
+|`Svg.from_node(node)`
+|Builds an SVG object from an XML node (`<svg>` element, `data:` URI or file path `src`).
 
-[source,ruby]
-----
-svg = Eikogram::Svg::Svg.from_path("drawing.svg")
-svg.width      # the width of the root element
-svg.to_emf     # a Eikogram::Svg::Emf
-----
+|`Svg#content` / `Svg#content=(content)`
+|The serialized SVG document.
 
-== Eikogram::Svg::Png
+|`Svg#width` / `Svg#height`
+|The root `width`/`height` attribute, else the `viewBox`, else 300 by 150.
 
-A rendered raster image. The media type is `image/png` and the class is not a vector class, because a raster image has no shapes that a vector conversion could rebuild.
+|`Svg#to_png(fonts: nil, fallback_fonts: nil, font_manifest: nil, profile: {})`
+|Renders to an `Eikogram::Svg::Png` through `svgpng`. See link:png/[PNG output].
 
-The class is constructed by `to_png` and not by a factory method. Its content is binary, and its `warnings` are the substitution warnings of the render.
+|`Svg#to_pdf(fonts: {})`
+|Renders to an `Eikogram::Svg::Pdf` through `eikogram-pdf`.
 
-Instance methods::
-
-`content`, `mime`, `width`, `height`, `size`, `file_size`, `path` and `write` behave as `Eikogram::Svg::Image` defines them, with `width` and `height` read from the encoded image. `warnings` returns an immutable array of structured substitution warnings. `to_svg` embeds the bytes in an SVG document, and `to_emf` embeds them in an EMF document.
-
-The class has no `to_uri`, and no data-URI decoder produces a `Eikogram::Svg::Png`. link:../png/[PNG output] documents the render profile, the font contract and the error classes.
+|`Svg#to_uri`
+|Encodes the SVG as a `data:image/svg+xml` URI (an `Eikogram::Svg::Datauri`).
+|===
 
 == Eikogram::Svg::Datauri
 
-A drawing encoded as a data URI. The class is an image class and not a vector class, because its content is the URI string and not the bytes of a drawing.
+Wraps a `data:image/svg+xml` URI.
 
-Class methods::
+[cols="1,3",options="header"]
+|===
+|Method|Description
 
-`from_vector(vector)` encodes a vector object into a data URI. The media type of the URI is the media type of the vector class, and the line endings of a text-based type are normalized before the encoding.
+|`Datauri.from_vector(vector)` / `Datauri#to_vector`
+|Encodes an SVG object to a URI and decodes a URI to an `Eikogram::Svg::Svg`.
 
-Instance methods::
+|`Datauri#mime`, `Datauri#width`, `Datauri#height`
+|The declared media type and the dimensions of the decoded SVG.
+|===
 
-`to_vector` decodes the payload and returns an object of the vector class that the media type selects. `mime` returns the media type that the URI declares. `width` and `height` return the size of the decoded drawing.
+A URI whose media type is not `image/svg+xml` raises `Eikogram::Svg::ConversionError`.
 
-The decoder selects `Eikogram::Svg::Eps` for `application/postscript`, `Eikogram::Svg::Emf` for either of its two media types, and `Eikogram::Svg::Svg` for `image/svg+xml`. A URI that declares any other media type raises `Eikogram::Svg::ConversionError`, which is why a PNG data URI does not decode.
+== Eikogram::Svg::Png
+
+Wraps binary PNG bytes. `Png#write`, `Png#path` and `Png#file_size` follow the
+lifecycle of `Image`. `Png#mime` is `"image/png"`; `Png#width` and `Png#height`
+read the image dimensions; `Png#warnings` is an immutable array of structured
+font-substitution warnings; `Png#to_svg` returns a `Eikogram::Svg::Svg` that
+embeds the PNG bytes as an `<image>` element.
+
+== Eikogram::Svg::Pdf
+
+Wraps PDF bytes. `Pdf#mime` is `"application/pdf"`; `Pdf#losses` returns the
+`Eikogram::Svg::Pdf::LossReport` of SVG constructs that the renderer did not
+carry.
+
+== Eikogram::Svg::Publish
 
 [source,ruby]
 ----
-# A vector object becomes a data URI, and the data URI becomes the object again.
-uri = Eikogram::Svg::Svg.from_path("drawing.svg").to_uri.content
-Eikogram::Svg::Datauri.new(uri).to_vector.class   # Eikogram::Svg::Svg
+Eikogram::Svg::Publish.call(input_path, out_dir:, targets: %i[html print], fonts: {}, fallback_fonts: [])
 ----
 
-== The factory methods in one table
+Writes the outputs of each target into `out_dir` (`html` writes SVG, `print`
+writes PNG) and writes `receipt.json` beside them. It returns the receipt hash.
+Each output records `path`, `format`, `sha256` and a `conformance` hash with
+`profile`, `validator_version`, `status` and `findings_count`. The SVG output is
+validated under the `base` profile by the embedded conformance lens; the PNG
+output is validated under the `strict` profile by the optional `eikopixel-png`
+gem. `Eikogram::Svg::Publish::SVG_PROFILE` and `Publish::PNG_PROFILE` name the
+profiles.
 
-[cols="2,3",options="header"]
+== Eikogram::Svg.validate and Eikogram::Svg::Conform
+
+The conformance lens is embedded in the gem.
+
+[source,ruby]
+----
+Eikogram::Svg.validate(svg_content, profile: :base, **options)  # => ValidationResult
+Eikogram::Svg.validate_file(file_path, profile: :base, **options) # => ValidationResult
+----
+
+`Eikogram::Svg::Conform` is the lens namespace:
+
+[cols="1,3",options="header"]
 |===
-|Factory method|Classes that declare it
+|Class or module|Members
 
-|`from_path(path)`
-|`Image`, and therefore every image class.
+|`Conform::Validator`
+|`new(options = {})`, `validate(input, profile:)`, `validate_file(path, profile:)`, `validate_document(document, profile:)`. The options are `fix`, `strict` and `mode`.
 
-|`from_content(content)`
-|`Image`, and therefore every image class.
+|`Conform::ValidationResult`
+|`valid?`, `errors`, `warnings`, `validity_errors`, `infos`, `error_count`, `warning_count`, `validity_error_count`, `info_count`.
 
-|`from_datauri(uri)`
-|`Vector`, and therefore `Eps`, `Ps`, `Emf` and `Svg`.
+|`Conform::Profiles`
+|`list`, `available_profiles`, `get(profile_id)`, `load(name)`, `clear_cache!`.
 
-|`from_node(node)`
-|`Eps`, `Ps`, `Emf` and `Svg`, each with its own reading of the element.
+|`Conform::Profile`
+|`load_from_file(path)`, `validate(document)`, `coverage_matrix`.
+
+|`Conform::RemediationRunner`, `Conform::Fixer`
+|Apply the remediations of a profile to a document and report the results.
+
+|`Conform::ConformanceReport`, `Conform::BatchReport`
+|Serializable report shapes.
+
+|`Conform::VERSION`
+|The version of the lens.
 |===
 
-== The conversion methods in one table
+The shipped profile names are `base`, `lucid_fix`, `metanorma-sample`,
+`no_external_css`, `svg_1_1_full_static`, `svg_1_2_rfc`, `svg_1_2_rfc_with_rdf`
+and `svg_2_secure_static`. The profile YAML lives in `config/profiles/`.
 
-[cols="2,3",options="header"]
+== Eikogram::Svg::SvgMapping
+
+[source,ruby]
+----
+Eikogram::Svg::SvgMapping.from_path(path)
+Eikogram::Svg::SvgMapping.from_xml(xml)
+Eikogram::Svg::SvgMapping.new(document, local_directory = "", id_suffix: nil)
+----
+
+`#call` returns the mapped document and `#to_xml` its serialization. The mapping
+reads the `svgmap` vocabulary, inlines referenced or data-URI SVG, disambiguates
+IDs across documents with `id_suffix` and the svgmap index, and rewrites
+internal references.
+
+== Eikogram::Svg::SvgTransform and Eikogram::Svg::SvgTransformPipeline
+
+`SvgTransform` declares the immutable steps of a serialized content transform:
+
+[cols="1,3",options="header"]
 |===
-|Class|Conversion methods
+|Factory|Description
 
-|`Eikogram::Svg::Eps`
-|`to_ps`, `to_emf`, `to_svg`, `to_png`
+|`SvgTransform.graft_into(host_content:)`
+|Grafts the SVG into a host document envelope.
 
-|`Eikogram::Svg::Ps`
-|`to_eps`, `to_emf`, `to_svg`, `to_png`
+|`SvgTransform.disambiguate(index:, duplicate_ids:)`
+|Rewrites duplicate IDs with a positional suffix and rewrites references to them.
 
-|`Eikogram::Svg::Emf`
-|`to_eps`, `to_ps`, `to_svg`, `to_png`
+|`SvgTransform.suffix_classes(index:)`
+|Suffixes class names and the class and ID selectors that refer to them.
 
-|`Eikogram::Svg::Svg`
-|`to_eps`, `to_ps`, `to_emf`, `to_png`
-
-|`Eikogram::Svg::Png`
-|`to_svg`, `to_emf`
+|`SvgTransform.bind_namespaces(bind: {}, unbind: [], remap: {})`
+|Rebinds namespace prefixes and default bindings without changing expanded names.
 |===
 
-No vector class declares a conversion to its own format, and `to_png` is the only conversion method that takes arguments.
+Steps compose with `>>` into a `SvgTransformPipeline`. The three executable
+profiles are `graft` (`graft_into`), `svg_cleanup` (`disambiguate`,
+`suffix_classes`, `bind_namespaces`) and `graft_then_svg_cleanup`. `#call` or
+`#apply` takes the XML string and returns the transformed string.
 
 == Eikogram::Svg::FileMagic
 
-The format detection of the gem. The class declares the five byte signatures as constants and one class method.
-
-`Eikogram::Svg::FileMagic.detect(path)` takes a path, reads the beginning of the file, and returns `:eps`, `:ps`, `:emf`, `:png` or `:svg`. The method returns `nil` when no signature matches. The method takes a path and not a string of content.
-
-The declared constants are `EPS_30_MAGIC`, `EPS_31_MAGIC`, `PS_MAGIC`, `EMF_MAGIC` and `PNG_MAGIC`. link:../../features/format-detection/[Format detection] states the signatures and the order of the tests.
-
-== The SVG mapping
-
-`Eikogram::Svg::SvgMapping` integrates SVG drawings into an XML or HTML document, which is the operation that the Metanorma document pipeline needs. The class reads a document that contains `svgmap` elements, extracts the drawing that each element names, rewrites the internal links of that drawing to the targets that the document declares, and suffixes the identifiers so that drawings from several documents do not collide.
-
-=== The class methods
-
-`from_path(path)` reads a document from a file, and `from_xml(xml)` reads one from a string.
-
-`new(doc, local_directory = "", id_suffix: nil)` takes the document itself, which is a string or any object that responds to `to_xml`. A document object is serialized once on entry, and the class writes the processed children back into that object when it is a `Moxml::Node` or a `Nokogiri::XML::Node` and the library is already loaded in the caller's process. `local_directory` resolves the relative paths that the document names, and `id_suffix` is the optional suffix that keeps identifiers unique across documents.
-
-=== The instance methods
-
-`call` processes every `svgmap` element in the document and returns the processed document. `to_xml` processes the document and returns it as a string.
-
-[source,ruby]
-----
-xml_string = Eikogram::Svg::SvgMapping.from_path("document.xml").to_xml
-
-mapping = Eikogram::Svg::SvgMapping.new(doc, "", id_suffix: "_ISO_17301-1_2016")
-mapping.call
-----
-
-=== Eikogram::Svg::SvgDocument
-
-The class that performs the identifier suffixing on one SVG document. `new(content)` takes the SVG as a string, and `content` returns the processed document as a string.
-
-`namespace(index_suffix, links, xpath_to_remove, id_suffix: nil)` applies the transformations in a fixed order, which is the remapping of the internal links, the application of the optional identifier suffix, the application of the positional index suffix, and the removal of the elements that the XPath names.
-
-The two suffixes serve two different purposes. The `id_suffix` derives from the identity of the document or of its container and keeps identifiers unique across documents. The `index_suffix` is the position of the `svgmap` element in the document, which the class formats as a nine-digit zero-padded number, and it keeps identifiers unique when one document contains several `svgmap` elements.
-
-[source,text]
-----
-fig1
-fig1_ISO_17301-1_2016                  after the identifier suffix
-fig1_ISO_17301-1_2016_000000000        after both suffixes
-----
-
-The class also offers `remap_links(map)`, `apply_id_suffix(id_suffix)`, `apply_index_suffix(index)` and `remove_xpath(xpath)` as separate methods, and it rewrites every reference form that carries an identifier, which covers the `id` attributes, the `url()` values in presentation attributes and in `style` blocks, and the fragment references in `href` and `xlink:href`.
-
-== The serialized SVG transforms
-
-The transforms below consume a serialized XML string and return a new XML string. The input document is never shared with the result, and none of these transforms renders a PNG image.
-
-`SvgClassSuffixer.rewrite(content, suffix)` rewrites the class lists of the elements and the class selectors of the CSS rules, which it parses with the `crass` gem, and it handles escaped identifiers and nested selector rules. Applying the same suffix a second time is idempotent.
-
-`SvgNamespaceBinding.rewrite(content, bind: {}, unbind: [], remap: {})` binds prefix-to-URI declarations, unbinds the prefixes that the content no longer uses, and remaps URIs to target prefixes. An empty or absent prefix means the default namespace. The transform preserves expanded names, and a default namespace never qualifies an unprefixed attribute. A conflicting binding, an unbind of a prefix that the content uses, and a remap that would change the identity of a default namespace all raise `ArgumentError`. Malformed input, rootless input, and input that is not SVG also raise `ArgumentError`.
-
-`SvgSubtreeGraft.replace_root_content(host_content, processed_content)` preserves the envelope of the host document and replaces only the ordered children of its root, which includes text, comments, CDATA and processing instructions. Invalid input raises `Eikogram::Svg::ParsingError`, and the message names whether `host_content` or `processed_content` was at fault. The transform decodes the encoding of each input and returns UTF-8, and it updates an existing encoding declaration while preserving the content of the document and the order of the envelope.
-
-=== The transform factories
-
-`SvgTransform` declares one factory per step, and each factory returns a named and immutable step.
-
-[cols="2,3",options="header"]
-|===
-|Factory|Step that it returns
-
-|`graft_into(host_content:)`
-|A step that validates the host document and captures it at construction.
-
-|`disambiguate(index:, duplicate_ids:)`
-|A step that delegates to `SvgIdDisambiguator` with a deeply copied collision map and a suffix of `_inject_<index>`.
-
-|`suffix_classes(index:)`
-|A step that applies the same suffix to the class names.
-
-|`bind_namespaces(bind: {}, unbind: [], remap: {})`
-|A step that applies the namespace contract that the section above states.
-|===
-
-The steps compose with `>>`, and the composition returns an `SvgTransformPipeline`. The pipeline exposes `steps`, which returns the stable names of the steps together with deeply frozen snapshots of their options, and it exposes `profile`, which names the profile that the sequence forms.
-
-=== The executable profiles
-
-Three profiles can execute, and every other sequence is rejected.
-
-[cols="2,2,3",options="header"]
-|===
-|Profile|Steps|Scope of the input
-
-|`graft`
-|`G`
-|A complete processed document that has a root, grafted into the captured host.
-
-|`svg_cleanup`
-|`D -> S -> N`
-|Exactly one selected SVG root, including the SVG elements nested in it.
-
-|`graft_then_svg_cleanup`
-|`G -> D -> S -> N`
-|A captured host whose root is an SVG element.
-|===
-
-`G` is `graft_into`, `D` is `disambiguate`, `S` is `suffix_classes`, and `N` is `bind_namespaces`.
-
-An appended step that forms an invalid sequence raises `ArgumentError` with a message that contains `invalid step sequence`. A prefix of a profile raises `ArgumentError` with a message that contains `incomplete profile`, which is why a single step cannot execute on its own. Input that is outside the scope of the profile raises `ArgumentError` with a message that contains `execution-scope mismatch`. A parse error stops the execution and propagates.
-
-[source,ruby]
-----
-require "eikogram/svg"
-
-cleanup = Eikogram::Svg::SvgTransform.disambiguate(index: 0, duplicate_ids: {}) >>
-  Eikogram::Svg::SvgTransform.suffix_classes(index: 0) >>
-  Eikogram::Svg::SvgTransform.bind_namespaces(bind: { "xlink" => "http://www.w3.org/1999/xlink" })
-
-cleanup.profile   # :svg_cleanup
-cleanup.steps.map(&:name)   # [:disambiguate, :suffix_classes, :bind_namespaces]
-cleanup.call(svg_xml)
-----
-
-=== Standoc migration boundary
-
-A caller that works on its own document object maps and grafts the complete host once, and then processes the selected SVG elements in document order. The caller preserves its own sequential collision map and does not use the batch helper `SvgIdDisambiguator.duplicate_ids` for that compatibility flow.
-
-The following example is the documented migration, and the specification suite of the gem executes this block against a host that carries inherited namespaces and repeated root identifiers.
-
-[source,ruby]
-----
-mapped = Eikogram::Svg::SvgMapping.new(original_host).call.to_xml
-grafted = Eikogram::Svg::SvgTransform.graft_into(host_content: original_host).call(mapped)
-document = Leptris::XML.parse(grafted)
-collisions = {}
-document.xpath("//*[local-name()='svg' and not(ancestor::*[local-name()='svg'])]").each_with_index do |svg, index|
-  # Make inherited namespace bindings explicit before serializing this subtree.
-  declared_prefixes = svg.namespace_definitions.map(&:prefix)
-  svg.namespaces.each do |name, uri|
-    prefix = name == "xmlns" ? nil : name.delete_prefix("xmlns:")
-    next if declared_prefixes.include?(prefix)
-
-    svg.add_namespace_definition(prefix, uri)
-  end
-  pipeline = Eikogram::Svg::SvgTransform.disambiguate(index: index, duplicate_ids: collisions) >>
-    Eikogram::Svg::SvgTransform.suffix_classes(index: index) >>
-    Eikogram::Svg::SvgTransform.bind_namespaces(bind: { "xlink" => "http://www.w3.org/1999/xlink" })
-  cleaned = pipeline.call(svg.to_xml)
-  Leptris::XML.parse(cleaned).xpath("//*[@id]").each { |node| collisions[node["id"]] = true }
-  svg.replace(cleaned)
-end
-----
-
-Each pipeline retains the collision map as it existed at construction. The first occurrence of a repeated root identifier stays unchanged, and each later occurrence receives its positional suffix. A selected SVG element has to carry the namespace declarations that are in its scope across the string boundary, because a declaration inherited from the host is otherwise lost when the subtree is serialized.
-
-== The runtime of the transform pipeline
-
-`Eikogram::Svg::Runtime` executes a transform pipeline either in Ruby or through the compiled engine of the `claricle-ffi` library, and the variable `EIKOGRAM_SVG_RUNTIME` selects the engine.
-
-`mode` returns the validated mode, which is `auto`, `ruby` or `native`, and it raises `ArgumentError` when the variable names no mode. `engine` returns `:native` or `:ruby`. `native?` reports whether the compiled engine is loadable in the process. `roundtrip(content, profile: :ruby_xml)` decodes and serializes XML bytes through the selected engine. `pipeline(content, steps:)` executes the pipeline that a canonical step spec describes.
-
-The canonical step spec is a JSON-shaped array of hashes with string keys, and `Eikogram::Svg::RuntimeSteps` interprets the same shape on the Ruby lane that the compiled engine reads. A step is one entry in `RuntimeSteps::STEPS` and its counterpart in the library, and no dispatch changes when a step is added.
-
-[source,ruby]
-----
-steps = [
-  { "name" => "disambiguate", "index" => 0, "duplicate_ids" => {} },
-  { "name" => "suffix_classes", "index" => 0 },
-  { "name" => "bind_namespaces", "namespaces" => { "bind" => {}, "unbind" => [], "remap" => {} } },
-]
-
-Eikogram::Svg::Runtime.pipeline(svg_xml, steps: steps)
-----
-
-No format conversion consults that engine. The conversion methods of the four vector classes always run in Ruby through the transformers.
+`FileMagic.detect(path)` returns `:eps`, `:ps`, `:emf`, `:png`, `:svg` or
+`nil` from the bytes of the file. See link:../features/format-detection/[Format detection].
 
 == Eikogram::Svg::FontManifest
 
-One set of fonts that a pipeline carries along, so that every conversion renders text with the same faces. `Eikogram::Svg::Svg#to_png` accepts one through its `font_manifest:` keyword.
+`FontManifest.load(path)` reads a YAML font manifest (see link:png/[PNG output]).
+The result is passed to `Svg#to_png` as `font_manifest:`.
 
-Class methods::
+== Eikogram::Svg::Configuration and the module helpers
 
-`load(path)` reads a YAML file with the keys `fonts` (a family name mapped to a list of font files) and `fallback_fonts` (an ordered list of font files), and resolves each path relative to the file. `from_hash(data, base_dir:)` builds the same object from a Hash. Both raise `Eikogram::Svg::FontManifestError`, a subclass of `Eikogram::Svg::Error`, when the file is missing, is not valid YAML, is not a mapping, has a blank family name, or names a font file that does not exist.
+`Eikogram::Svg::Configuration` holds process configuration
+(`load_from_environment`, `load_from_file(path)`, `reset!`) with `timeout`,
+`cache_ttl`, `cache_enabled`, `temp_dir` and `verbose_logging`.
+`Eikogram::Svg.ui` is the per-Ractor logger, and `Eikogram::Svg.root_path` is
+the gem root.
 
-Instance methods::
+== Errors
 
-`families` and `fallbacks` return the resolved paths. `fonts` and `fallback_fonts` return the faces in the form that the PNG renderer takes.
-
-[source,ruby]
-----
-manifest = Eikogram::Svg::FontManifest.load("fonts/manifest.yml")
-Eikogram::Svg::Svg.from_path("diagram.svg").to_png(font_manifest: manifest).write("diagram.png")
-----
-
-`to_png` raises `ArgumentError` when `font_manifest:` is given together with `fonts:` or `fallback_fonts:`. The command line accepts the manifest as `--font-manifest FILE` and reports a manifest failure as a `FontError` with exit status 4.
-
-== Eikogram::Svg::Bench
-
-The runner behind `rake bench CORPUS=dir`. `Bench.new(corpus:, manifest: nil, jobs: 1)` takes a corpus directory and an optional `sha256sum` manifest (default `corpus.sha256` in the corpus). `run` verifies every file, converts each one once, and returns a summary Hash in the `eikogram-bench-summary/1` format. `write(path = "bench/report.json")` also writes it as JSON. `Bench.summary_table(report)` renders the table that the rake task prints.
-
-`run` raises `Eikogram::Svg::Bench::ManifestMismatch` before any conversion when a file is missing, changed or listed in a malformed line, and `Eikogram::Svg::Bench::ConversionFailed`, naming every file, when a conversion fails. Both are subclasses of `Eikogram::Svg::Error`.
-
-[source,ruby]
-----
-require "eikogram/svg/bench"
-
-report = Eikogram::Svg::Bench.new(corpus: "corpus", jobs: 2).write
-puts Eikogram::Svg::Bench.summary_table(report)
-----
-
-== Eikogram::Svg::Configuration
-
-The class records a timeout, a cache lifetime, a cache switch, a temporary directory and a verbosity flag. `instance` returns the singleton, `load_from_environment` populates it from `EIKOGRAM_SVG_TIMEOUT`, `EIKOGRAM_SVG_CACHE_TTL`, `EIKOGRAM_SVG_CACHE_ENABLED`, `EIKOGRAM_SVG_TEMP_DIR` and `EIKOGRAM_SVG_VERBOSE`, and `load_from_file(path)` populates it from a YAML file through the `yeptris` reader.
-
-No conversion path in this version reads those values, because no conversion starts an external process that a timeout could bound. The class is available for a caller that wants to hold those settings, and setting one of those variables does not change the behaviour of a conversion.
-
-== The error classes
-
-[source,text]
-----
-Eikogram::Svg::Error
-├── Eikogram::Svg::ConversionError
-│   ├── Eikogram::Svg::RenderProfileError
-│   ├── Eikogram::Svg::MalformedSvgError
-│   ├── Eikogram::Svg::FontError
-│   ├── Eikogram::Svg::ForbiddenExternalReferenceError
-│   └── Eikogram::Svg::RenderLimitError
-├── Eikogram::Svg::SystemCallError
-│   ├── Eikogram::Svg::UnsupportedPlatformError
-│   ├── Eikogram::Svg::RendererLoadError
-│   ├── Eikogram::Svg::NativeRenderError
-│   └── Eikogram::Svg::PngEncodingError
-├── Eikogram::Svg::ParsingError
-├── Eikogram::Svg::FontManifestError
-├── Eikogram::Svg::NotWrittenToDiskError
-├── Eikogram::Svg::NotImplementedError
-└── Eikogram::Svg::InvalidFormatError
-----
-
-`Eikogram::Svg::InvalidFormatError` is declared and no code path in this version raises it. link:../../guides/error-handling/[Error handling] states the condition that raises every other class and the exit status that each one produces.
-
-== Eikogram::Svg.ui
-
-`Eikogram::Svg.ui` returns the logger of the gem, which writes to standard output. The initial level is `WARN` unless the `EIKOGRAM_SVG_LOG` variable names another level. At the `DEBUG` level the logger prints the first bytes of every file whose format it detects.
+link:../guides/error-handling/[Error handling] lists every error class with
+its cause and its exit status.
 
 == Next steps
 
-* link:../cli/[Command-line reference] documents the program that calls this interface.
-* link:../png/[PNG output] documents the render profile and the font contract.
-* link:../eps-svg/[EPS and SVG], link:../ps-svg/[PS and SVG], link:../emf-svg/[EMF and SVG], link:../eps-ps/[EPS and PS], link:../eps-emf/[EPS and EMF] and link:../ps-emf/[PS and EMF] document each conversion pair.
+* link:../guides/error-handling/[Error handling]
+* link:png/[PNG output]
+* link:../features/conversion/[Conversion]

@@ -6,119 +6,27 @@ nav_order: 5
 ---
 = EMF and SVG
 
-This page documents the conversion between Enhanced Metafile (EMF) and Scalable Vector Graphics (SVG) in both directions.
+This conversion is not part of Eikogram::Svg since version 0.14.0.
 
-== Purpose
+== Where the conversion lives
 
-This page records the two conversions that connect EMF and SVG, which the `emfsvg` transformer performs directly. Each direction is one step, and no intermediate format is involved.
+Cross-format conversion between EMF, EPS, PS and SVG lives in the
+https://github.com/claricle/claricle[claricle] hub gem. Install the `claricle`
+gem and use its `claricle convert` command or its Ruby API:
 
-== The two directions
-
-[cols="2,2,2,3",options="header"]
-|===
-|Direction|Ruby method|Transformer|Command
-
-|EMF to SVG
-|`Eikogram::Svg::Emf#to_svg`
-|`Emfsvg.from_bytes`
-|`eikogram-svg -f svg chart.emf`
-
-|SVG to EMF
-|`Eikogram::Svg::Svg#to_emf`
-|`Emfsvg.from_svg`
-|`eikogram-svg -f emf drawing.svg`
-|===
-
-[source,ruby]
+[source,sh]
 ----
-module Eikogram::Svg
-  class Emf < Vector
-    def to_svg
-      Svg.from_content(Emfsvg.from_bytes(content))
-    end
-  end
-
-  class Svg < Vector
-    def to_emf
-      Emf.from_content(Emfsvg.from_svg(content))
-    end
-  end
-end
+claricle convert input.svg --to emf --output output.emf
 ----
 
-== EMF to SVG
+== What Eikogram::Svg provides
 
-The transformer parses the metafile into the typed record model of the `emf` gem and renders SVG from those records. The model holds one record class per graphics-device-interface record type, and the renderer visits those records with the graphics state that a Windows application would have maintained while replaying them.
+Eikogram::Svg provides the SVG document model
+(`Eikogram::Svg::Svg`), SVG manipulation, PNG output (`Svg#to_png`), PDF
+output (`Svg#to_pdf`), the `Eikogram::Svg::Publish` pipeline and the embedded
+SVG conformance lens (`Eikogram::Svg::Conform`).
 
-The following command converts an EMF file and writes an SVG file beside it.
+== See also
 
-[source,shell]
-----
-eikogram-svg -f svg -o chart.svg chart.emf
-----
-
-The following Ruby statement returns the SVG bytes as a string.
-
-[source,ruby]
-----
-require "eikogram/svg"
-
-Eikogram::Svg::Emf.from_path("chart.emf").to_svg.content
-----
-
-The intrinsic size of an EMF drawing comes from the bounds that the header of the metafile declares, which the `emf` model parses. `Eikogram::Svg::Emf#width` and `Eikogram::Svg::Emf#height` report that size, and a header whose bounds cannot be parsed makes those methods raise `Eikogram::Svg::NotImplementedError` instead of inventing a size.
-
-[source,ruby]
-----
-emf = Eikogram::Svg::Emf.from_path("chart.emf")
-emf.width   # the width that the header bounds declare
-emf.height  # the height that the header bounds declare
-----
-
-== SVG to EMF
-
-The transformer parses the SVG, translates the elements into records of the same model, and serializes those records with the serializer of the `emf` gem. The result is a binary metafile that a Windows application replays.
-
-The following command converts an SVG file and writes an EMF file beside it.
-
-[source,shell]
-----
-eikogram-svg -f emf -o drawing.emf drawing.svg
-----
-
-The following Ruby statement writes the result and returns the path.
-
-[source,ruby]
-----
-Eikogram::Svg::Svg.from_path("drawing.svg").to_emf.write("drawing.emf").path
-----
-
-The translation is extensible in the transformer. A new SVG element type is a handler class that the renderer registers, and no existing handler changes, so the coverage of the reverse direction grows without an edit to the dispatch.
-
-== How the pair proves its compatibility
-
-The `emfsvg` transformer enforces compatibility with strict byte comparisons against a pinned corpus and against committed SVG artifacts. A lossy semantic matcher exists in that project, and the project treats the matcher as a diagnostic tool rather than as an acceptance gate, because a matcher that tolerates a difference cannot prove the absence of the difference.
-
-The transformer reports that a deliberately pinned build of the C reference implementation reproduces all 208 committed reference artifacts byte for byte, and that the `image1` round trip matches exactly. The same project reports that full corpus parity in Ruby, the behaviour on corrupted input, the native backend, and a containing released package of the `emf` gem remain unqualified. Those qualifications belong to the transformer project, and Eikogram::Svg does not extend them.
-
-The gem's own suite converts the fixture `spec/examples/emfsvg/img.emf` through `to_svg` and asserts the format of the result against the committed reference file of that fixture. It converts `spec/examples/svg2emf/img.svg` through `to_emf` and asserts the result against the reference file of that fixture.
-
-== The media types of an EMF file
-
-An EMF file is served under two media types, which are `image/emf` and `application/x-msmetafile`. `Eikogram::Svg::Emf` declares `image/emf` as its media type and declares the other as an alternative, and the data-URI decoder accepts either when it selects the class of a decoded payload.
-
-[source,ruby]
-----
-Eikogram::Svg::Emf.mimetype              # "image/emf"
-Eikogram::Svg::Emf.alternative_mimetypes # ["application/x-msmetafile"]
-----
-
-== The pairs that pass through EMF
-
-EMF reaches the two PostScript flavors through SVG, because no transformer converts between EMF and PostScript. link:../eps-emf/[EPS and EMF] documents the pair that involves an encapsulated source, and link:../ps-emf/[PS and EMF] documents the pair that involves a plain PostScript source.
-
-== Next steps
-
-* link:../eps-emf/[EPS and EMF] documents the conversion between EMF and an encapsulated PostScript source.
-* link:../ps-emf/[PS and EMF] documents the conversion between EMF and a plain PostScript source.
-* link:../../features/format-detection/[Format detection] states how an EMF file is recognized.
+* link:../features/conversion/[Conversion] states what Eikogram::Svg converts.
+* link:../features/format-detection/[Format detection] explains the byte signatures.

@@ -6,78 +6,24 @@ has_children: true
 ---
 = Guides
 
-This section resolves the situations that stop a conversion.
+This section resolves the situations that stop a render or a publication.
 
 == Purpose
 
-This section provides task-oriented pages. Each page takes one situation that a caller meets, states the cause of the situation, and states the remedy with commands that run against the released gem.
+This section collects task-oriented recipes. Each guide starts from a situation
+and states the steps and the error classes that the reader meets.
 
-== Error handling
+== Pages
 
-link:error-handling/[Error handling] takes a conversion that failed and resolves it.
+link:error-handling/[Error handling]::
+Lists every error class of the gem with its cause and its command-line exit
+status.
 
-The page lists every error class of the gem with the condition that raises it, and it lists every exit status of the command line with the message that produces that status. The page also covers the two failures that belong to PNG output alone, which are a missing font family and a platform without a renderer.
+link:pipeline/[Pipeline examples]::
+Shows rendering a directory of SVG files to PNG with one font manifest, and
+measuring the render time of a pinned corpus.
 
-== Pipeline examples
+== Next steps
 
-link:pipeline/[Pipeline examples] shows how to render a directory of SVG files to PNG with one font manifest, and how to measure the conversion time of a pinned corpus with `rake bench`.
-
-== The situations that a caller meets
-
-The following table names the situations that the guides cover and the page that resolves each of them. The table is complete, because the gem reports one of these situations for every failure that a conversion can produce.
-
-[cols="3,2",options="header"]
-|===
-|Situation|Page that resolves it
-
-|The command line exited with a status that is not 0.
-|link:error-handling/[Error handling]
-
-|A conversion from Ruby raised an error of the `Eikogram::Svg` module.
-|link:error-handling/[Error handling]
-
-|A request for PNG output raised a font error or an unsupported-platform error.
-|link:error-handling/[Error handling] and link:../reference/png/[PNG output]
-
-|The input file was not recognized, or was recognized as the wrong format.
-|link:../features/format-detection/[Format detection]
-|===
-
-== What this section does not cover
-
-The reference section documents the interfaces themselves rather than their failures. link:../reference/cli/[Command-line reference] lists every option and every exit status, and link:../reference/api/[Ruby API reference] lists every public class and method.
-
-The features section documents the capabilities. link:../features/conversion/[Conversion] states which transformer performs which conversion, and link:../features/external-dependencies/[External dependencies] states what the host has to provide.
-
-== A worked example of a complete conversion
-
-The following workflow converts a directory of EPS files to SVG and reports every file that failed. The loop names the file in the message, so a failure in a batch does not stop the batch and does not hide which file needs attention.
-
-[source,sh]
-----
-for file in diagrams/*.eps; do
-  eikogram-svg -f svg -o "diagrams/$(basename "$file" .eps).svg" "$file" ||
-    echo "conversion failed: $file"
-done
-----
-
-The following Ruby statement performs the same work and rescues the error classes of the gem instead of reading a status.
-
-[source,ruby]
-----
-require "eikogram/svg"
-
-Dir["diagrams/*.eps"].each do |file|
-  target = file.sub(/\.eps\z/, ".svg")
-  Eikogram::Svg::Eps.from_path(file).to_svg.write(target)
-rescue Eikogram::Svg::Error => e
-  warn "could not convert #{file}: #{e.message}"
-end
-----
-
-`Eikogram::Svg::Error` is the base class of every error of the gem, so the single rescue covers a drawing that could not be converted and a file that could not be written. A caller who wants to distinguish the two rescues `Eikogram::Svg::ConversionError` first and `Eikogram::Svg::SystemCallError` second.
-
-== See also
-
-* link:../reference/[Reference] documents each conversion pair and both interfaces.
-* link:../understanding/[Understanding] states how the gem is built.
+* link:error-handling/[Error handling]
+* link:pipeline/[Pipeline examples]

@@ -2,7 +2,7 @@
 layout: default
 title: Home
 nav_order: 1
-description: "Eikogram::Svg: Vector image conversion library for Ruby"
+description: "Eikogram::Svg: SVG model, manipulation, conformance and PNG/PDF output for Ruby"
 permalink: /
 ---
 = Eikogram::Svg Documentation
@@ -10,109 +10,95 @@ permalink: /
 :toclevels: 2
 
 [.lead]
-Eikogram::Svg is a Ruby gem that converts vector drawings between Encapsulated PostScript (EPS), PostScript (PS), Enhanced Metafile (EMF) and Scalable Vector Graphics (SVG) in both directions, and that renders Portable Network Graphics (PNG) output from each of those four formats.
+Eikogram::Svg is the Ruby SVG library. It provides the SVG document model, SVG manipulation and transforms, PNG and PDF output from SVG, a publication pipeline with a conformance receipt, and the embedded SVG conformance lens. Cross-format vector conversions (EMF, EPS, PS and SVG between one another) live in the https://github.com/claricle/claricle[claricle] hub gem.
 
 toc::[]
 
-== The problem Eikogram::Svg addresses
-
-Vector drawings arrive in the formats that their authoring tools emit, and those formats rarely agree. A figure prepared in a Microsoft Windows application is an EMF file, a figure exported from a desktop publishing tool is an EPS or a PS file, and a figure written for the web is an SVG file. A document pipeline that accepts figures from several sources therefore has to read all of these formats and has to write the one format that its renderer accepts.
-
-The conventional answer to this problem installs a desktop vector editor on the host and drives it from a command line. That answer places a large graphical application on every machine that performs a conversion, including continuous integration machines and container images, and it makes the converted bytes depend on the version of that application.
-
-Eikogram::Svg answers the problem inside Ruby. Every conversion is a model-to-model transformation between typed representations of the source format and the target format, and no conversion in Eikogram::Svg starts an external process. The command-line interface and the Ruby interface call the same conversions, so the two interfaces cannot disagree about what is supported.
-
-== Supported conversions
-
-The input format is detected from the content of the file rather than from its name. Each of the four input formats converts to every other vector format and to PNG, and no format converts to itself. PNG is output-only, so a PNG file is never an input file.
+== What the gem covers
 
 [cols="1,3",options="header"]
 |===
-|Input format|Output formats
+|Capability|Entry points
 
-|`eps`
-|`ps`, `emf`, `svg`, `png`
+|SVG model and manipulation
+|`Eikogram::Svg::Svg`, `Eikogram::Svg::SvgMapping`, `Eikogram::Svg::SvgTransform`, `Eikogram::Svg::SvgTransformPipeline`
 
-|`ps`
-|`eps`, `emf`, `svg`, `png`
+|PNG and PDF output
+|`Eikogram::Svg::Svg#to_png`, `Eikogram::Svg::Svg#to_pdf`
 
-|`emf`
-|`eps`, `ps`, `svg`, `png`
+|Publication pipeline
+|`Eikogram::Svg::Publish`, `eikogram-svg publish`, the Asciidoctor extension
 
-|`svg`
-|`eps`, `ps`, `emf`, `png`
+|SVG conformance lens
+|`Eikogram::Svg.validate`, `Eikogram::Svg.validate_file`, `Eikogram::Svg::Conform`
 |===
 
-The command `eikogram-svg --help` prints the same table, and a specification in the test suite compares the table with the conversion methods that the format classes define, so the table cannot drift away from the code.
+The command-line input format is SVG. PNG and PDF are output-only formats. The
+command line refuses any other input with status 2.
 
-Eikogram::Svg does not read Portable Document Format (PDF) files and does not write them. The output format `pdf` is refused with exit status 3 and the message that begins `Unsupported output format 'pdf'`.
+== What the gem does not cover
 
-== Two interfaces
-
-Eikogram::Svg exposes one command-line program and one Ruby interface, and both are installed by the same gem.
-
-The command-line program is `eikogram-svg`. It accepts one input file and one output format, it prints its own help text from the conversion table above, and it reports every failure as a message with a documented exit status instead of a stack trace. See link:reference/cli/[Command-line reference].
-
-The Ruby interface is the `Eikogram::Svg` module. A caller loads a drawing into a format object with a factory method and converts it with a `to_<format>` method, and the result is an object of the target format class that can be written to a file, inspected, or converted again. See link:reference/api/[Ruby API reference].
+eikogram-svg does not convert SVG to EMF, EPS or PS, and it does not read EMF,
+EPS, PS or PDF files. Since 0.14.0 the pairwise conversion layer
+(`Eikogram::Svg::Emf`, `Eikogram::Svg::Eps`, `Eikogram::Svg::Ps` and the
+`to_emf`/`to_eps`/`to_ps` methods) is part of the `claricle` hub gem, whose
+`claricle convert` command routes conversions between formats.
 
 == Navigation
 
 === By role
 
 Application developer::
-The path begins with link:getting-started/quick-start/[Quick start], which performs a first conversion with the command line and with Ruby, and continues with link:reference/api/[Ruby API reference].
+The path begins with link:getting-started/quick-start/[Quick start], which
+loads an SVG document, renders PNG and PDF, publishes a figure and validates
+SVG against a profile, and continues with link:reference/api/[Ruby API reference].
 
 Author of a build or continuous integration pipeline::
-The path begins with link:getting-started/installation/[Installation], which states what the host has to provide, and continues with link:reference/cli/[Command-line reference], which lists every option and every exit status.
+The path begins with link:getting-started/installation/[Installation], which
+states what the host has to provide, and continues with
+link:reference/cli/[Command-line reference], which lists every option and every
+exit status.
 
-Maintainer of the gem or of a downstream converter::
-The path begins with link:understanding/architecture/[Architecture], which states how the format classes and the transformer gems are related, and continues with link:understanding/transformers/[Transformer architecture].
+Maintainer of the gem or of a downstream consumer::
+The path begins with link:understanding/architecture/[Architecture], which
+states how the object model, the renderers and the embedded conformance lens
+are arranged, and continues with
+link:understanding/transformers/[Transformer architecture].
 
 === By task
 
-Convert one file from the command line::
-link:reference/cli/[Command-line reference] lists the options and the exit statuses.
+Render SVG to PNG or PDF::
+link:reference/png/[PNG output] states the size options, the explicit font
+requirement and the enforced limits; link:reference/cli/[Command-line reference]
+lists the command-line options.
 
-Convert a drawing from Ruby::
-link:reference/api/[Ruby API reference] documents the factory methods, the conversion methods and the image lifecycle.
+Publish a figure with a conformance receipt::
+link:guides/pipeline/[Pipeline examples] shows the `Publish` pipeline, the
+`eikogram-svg publish` command and the font manifest workflow.
 
-Understand one conversion in isolation::
-link:reference/eps-svg/[EPS and SVG], link:reference/ps-svg/[PS and SVG] and link:reference/emf-svg/[EMF and SVG] document the direct transformer lanes, and link:reference/eps-ps/[EPS and PS], link:reference/eps-emf/[EPS and EMF] and link:reference/ps-emf/[PS and EMF] document the conversions that pass through SVG.
+Validate or remediate SVG::
+link:features/conversion/[Conversion] and the `Eikogram::Svg::Conform` section
+of link:reference/api/[Ruby API reference] describe the conformance lens and
+its profiles.
 
-Render a PNG image::
-link:reference/png/[PNG output] documents the size options, the explicit font requirement, the enforced limits and the platform packages.
-
-Detect a format from file content::
-link:features/format-detection/[Format detection] documents the byte signatures and the order in which they are tested.
+Convert between EMF, EPS, PS and SVG::
+Use the https://github.com/claricle/claricle[claricle] hub gem.
 
 Resolve a failure::
-link:guides/error-handling/[Error handling] lists every error class with its cause, and link:reference/cli/[Command-line reference] lists the exit statuses.
-
-=== By format
-
-EPS (Encapsulated PostScript)::
-A PostScript language file that carries a `%%BoundingBox` comment. Eikogram::Svg reads it with the postsvg transformer. See link:reference/eps-svg/[EPS and SVG].
-
-PS (PostScript)::
-A PostScript language file without the encapsulation header. Eikogram::Svg reads it with the postsvg transformer. See link:reference/ps-svg/[PS and SVG].
-
-EMF (Enhanced Metafile)::
-A binary Windows metafile of graphics-device-interface records. Eikogram::Svg reads it with the emfsvg transformer. See link:reference/emf-svg/[EMF and SVG].
-
-SVG (Scalable Vector Graphics)::
-An XML document. Eikogram::Svg parses it with the leptris XML library, and every conversion between two non-SVG formats passes through it. See link:reference/api/[Ruby API reference].
-
-PNG (Portable Network Graphics)::
-A raster image that Eikogram::Svg writes and never reads. See link:reference/png/[PNG output].
+link:guides/error-handling/[Error handling] lists every error class with its
+cause, and link:reference/cli/[Command-line reference] lists the exit statuses.
 
 == Requirements
 
-The host has to provide a Ruby interpreter and nothing else. The gem declares Ruby 3.1 or later as its `required_ruby_version`, and two of its dependencies declare Ruby 3.2 or later, which are the `svgpng` renderer and the `fontisan` gem that `emfsvg` brings. A Ruby of version 3.2 or later is therefore what the complete dependency set resolves on.
-
-The gem installs its own format transformers as Ruby dependencies, and those transformers are `postsvg` for PostScript and EPS, `emfsvg` for EMF, and `svgpng` for PNG rendering. Eikogram::Svg does not require a vector editor, a PostScript interpreter, or any other conversion tool on the host. The gem contains no reference to such a tool, and no conversion starts a process outside the Ruby interpreter.
-
-PNG rendering is the one operation that needs a compiled library. That library is packaged inside the platform-specific `svgpng` gem for seven targets, which are `arm64-darwin`, `x86_64-darwin`, `x86_64-linux`, `aarch64-linux`, `x86_64-linux-musl`, `aarch64-linux-musl` and `x64-mingw-ucrt`, and no compiler is involved at installation. On any other platform RubyGems selects a Ruby shell package of the same version; every non-PNG conversion continues to work, and a PNG request raises `Eikogram::Svg::UnsupportedPlatformError`. link:features/external-dependencies/[External dependencies] states the complete requirement.
+The host has to provide a Ruby interpreter of version 3.2 or later. PNG
+rendering uses the prebuilt packages of the `svgpng` dependency on seven native
+targets; a portable shell package covers every other platform.
+link:features/external-dependencies/[External dependencies] states the complete
+requirement.
 
 == Getting help
 
-A defect report or a question belongs in the issue tracker of the repository at https://github.com/eikogram/eikogram-svg-ruby/issues[github.com/eikogram/eikogram-svg-ruby/issues]. The source of this documentation is the `docs` directory of the same repository, and the documentation is published from the `main` branch by the `docs` workflow.
+A defect report or a question belongs in the issue tracker of the repository at
+https://github.com/eikogram/eikogram-svg-ruby/issues[github.com/eikogram/eikogram-svg-ruby/issues].
+The source of this documentation is the `docs` directory of the same repository,
+and the documentation is published from the `main` branch by the `docs` workflow.

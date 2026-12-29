@@ -11,10 +11,15 @@ image:https://img.shields.io/github/commits-since/eikogram/eikogram-svg-ruby/lat
 The `eikogram-svg` gem is the renamed `vectory` gem; the `vectory` name is
 retired (https://github.com/claricle/claricle/issues/125[claricle/claricle#125]).
 The Ruby hub and CLI is the `claricle` gem
-(https://github.com/claricle/claricle[claricle/claricle]): the conversion
-routing lives in the `claricle` gem. Existing users migrate by installing
-`eikogram-svg` and requiring `eikogram/svg`. See
+(https://github.com/claricle/claricle[claricle/claricle]): cross-format
+conversion routing (EMF, EPS, PS and SVG between one another) lives in the
+`claricle` gem. Existing users migrate by installing `eikogram-svg` and
+requiring `eikogram/svg`. See
 https://github.com/eikogram/eikogram-svg-ruby/issues/159[eikogram/eikogram-svg-ruby#159].
+
+Since 0.14.0 the gem no longer carries the pairwise vector conversion layer
+(`Eikogram::Svg::Emf`, `Eikogram::Svg::Eps`, `Eikogram::Svg::Ps` and the
+`to_emf`/`to_eps`/`to_ps` methods); that layer is part of the `claricle` hub gem.
 
 The SOTA roadmap (strict mode, JSON batch diagnostics, benchmarks and the other
 roadmap features) is developed in `claricle`, not in `eikogram-svg`. Follow
@@ -25,23 +30,32 @@ for progress.
 
 == Purpose
 
-Eikogram::Svg is a Ruby gem that performs pairwise vector image conversions for common
-vector image formats (EPS, PS, EMF, SVG), with PNG and PDF output from each format.
+Eikogram::Svg is the Ruby SVG library. It provides:
 
-[quote]
-____
-Eikogram::Svg shall give you a glorious victory over EPS files.
-____
+* the SVG document model (parse, serialize and transform SVG documents);
+* SVG manipulation (ID and class suffixing, namespace binding, subtree
+  grafting, a serialized transform pipeline, and SVG mapping into XML or HTML);
+* PNG and PDF output from SVG;
+* a publication pipeline (`Eikogram::Svg::Publish`) that writes the outputs a
+  publication target needs together with a conformance receipt;
+* the embedded SVG conformance lens (`Eikogram::Svg::Conform`,
+  `Eikogram::Svg.validate`), which validates an SVG document against a profile
+  of requirements and remediates violations.
+
+Conversions between EMF, EPS, PS and SVG are not part of this gem. Use the
+`claricle` hub gem (https://github.com/claricle/claricle[claricle/claricle])
+for cross-format conversion.
 
 
 == Installation
 
 === Prerequisites
 
-Eikogram::Svg is written in Ruby. It owns the SVG model and manipulation;
-PNG output is provided by:
+Eikogram::Svg is written in Ruby. It owns the SVG model and manipulation.
+Output formats are provided by:
 
 * `svgpng ~> 0.1.0` (SVG -> PNG)
+* `eikogram-pdf` (SVG -> PDF)
 
 Cross-format conversions (EMF/EPS/PS) live in the claricle hub gem.
 
@@ -52,13 +66,9 @@ The supported native targets are `arm64-darwin`, `x86_64-darwin`,
 `aarch64-linux-musl`, and `x64-mingw-ucrt`.
 
 On other platforms, RubyGems selects the same-version `ruby` shell package.
-Existing non-PNG conversions remain available. Requesting PNG raises
+Non-PNG operations remain available. Requesting PNG raises
 `Eikogram::Svg::UnsupportedPlatformError` (CLI exit status 5). The renderer is loaded
 only when PNG output is requested.
-
-NOTE: The PNG integration is under development. Its dependency must not be
-released with Eikogram::Svg until the tested seven native packages and the `ruby`
-shell package are published together.
 
 
 === Gem install
@@ -72,8 +82,8 @@ Or include it in your gemspec.
 
 NOTE: The `vectory` gem has been renamed to `eikogram-svg`; the `vectory` name
 is retired. The Ruby hub and CLI is the `claricle` gem
-(https://github.com/claricle/claricle[claricle/claricle]); the conversion
-routing lives there. See the notice above.
+(https://github.com/claricle/claricle[claricle/claricle]); conversion routing
+lives there.
 
 
 == Usage
@@ -81,14 +91,15 @@ routing lives there. See the notice above.
 [source,sh]
 ----
 $ eikogram-svg [-o {output-file-name}] -f {format} {input-file-name}
+$ eikogram-svg publish {input-file-name} --targets html,print --out {directory}
 $ eikogram-svg --help
 $ eikogram-svg --version
 ----
 
 Where,
 
-`format`:: the desired output format (one of: `eps`, `ps`, `emf`, `svg`, `png`, `pdf`)
-`input-file-name`:: file path to the input file
+`format`:: the desired output format (one of: `png`, `pdf`)
+`input-file-name`:: file path to the input SVG file
 `output-file-name`:: file path to the desired output file (with the
 file extension) (default: writes to a current directory by the input filename
 with an extension changed to a desired format)
@@ -99,10 +110,7 @@ The supported conversions are:
 [cols="1,3",options="header"]
 |===
 |Input format |Output formats
-|`eps` |`ps`, `emf`, `svg`, `png`, `pdf`
-|`ps` |`eps`, `emf`, `svg`, `png`, `pdf`
-|`emf` |`eps`, `ps`, `svg`, `png`, `pdf`
-|`svg` |`eps`, `ps`, `emf`, `png`, `pdf`
+|`svg` |`png`, `pdf`
 |===
 
 PNG and PDF are output-only: neither is accepted as an input file. Converting a file to
@@ -117,7 +125,7 @@ unclassified failure
 |2 |the input format is not supported, or cannot be detected
 |3 |the output format is not supported
 |4 |the input could not be converted, including PNG-only options with a
-non-PNG output format
+non-PNG output format, or a published file failed conformance
 |5 |the input or a font file cannot be read, the output cannot be written, or
 the platform has no PNG renderer
 |7 |the input and output formats are the same
@@ -126,7 +134,7 @@ the platform has no PNG renderer
 
 === PNG output
 
-PNG is output-only. SVG, EMF, EPS, and PS inputs can be converted to PNG:
+PNG is output-only. SVG input can be converted to PNG:
 
 [source,sh]
 ----
@@ -134,7 +142,7 @@ eikogram-svg -f png -o diagram.png --width 1200 --background '#ffffff' diagram.s
 eikogram-svg -f png --font 'Example Sans=fonts/ExampleSans-Regular.ttf' \
   --font 'Example Sans=fonts/ExampleSans-Bold.ttf' \
   --fallback-font 'Example Symbols=fonts/ExampleSymbols.ttf' \
-  --fallback-font 'Example CJK=fonts/ExampleCJK.otf' diagram.emf
+  --fallback-font 'Example CJK=fonts/ExampleCJK.otf' diagram.svg
 ----
 
 `--font FAMILY=PATH` is repeatable. Repeat a family to supply distinct
@@ -162,6 +170,17 @@ Without size options, the renderer uses the SVG's intrinsic dimensions, then its
 is rejected before XML parsing; a plain DOCTYPE, as SVG editors write it, is
 accepted and its external DTD is never loaded. External resources cannot be
 enabled through a CLI option.
+
+==== PDF output
+
+PDF output renders the SVG to a single page sized from the SVG viewport. Explicit
+fonts are supplied with the same `--font FAMILY=PATH` option:
+
+[source,sh]
+----
+eikogram-svg -f pdf -o figure.pdf figure.svg
+eikogram-svg -f pdf --font 'Example Sans=fonts/ExampleSans-Regular.ttf' figure.svg
+----
 
 ==== Font manifest
 
@@ -208,42 +227,56 @@ bundle exec rake bench CORPUS=corpus JOBS=2
 
 Some examples:
 
-Take EMF as a path to a file and return SVG as a string:
+Take SVG as a path to a file and return its parsed SVG content as a string:
 
 [source,ruby]
 ----
-path = "path/to/file.emf"
+path = "path/to/file.svg"
 
-Eikogram::Svg::Emf.from_path(path).to_svg.content
+Eikogram::Svg::Svg.from_path(path).content
 ----
 
-Take EPS as a string and return EMF as a path to a file:
+Take SVG as a string and write it to a file:
 
 [source,ruby]
 ----
-# NOTE: content is shortened for readability
-content = "%!PS-Adobe-3.0 EPSF-3.0\n ... %%Trailer"
-
-Eikogram::Svg::Eps.from_content(content).to_emf.write.path
+svg = Eikogram::Svg::Svg.from_content('<svg xmlns="http://www.w3.org/2000/svg"/>')
+svg.write("diagram.svg").path
 ----
 
-Take SVG as a datauri and return EMF as a datauri:
+Take SVG as a datauri and return the SVG content:
 
 [source,ruby]
 ----
 # NOTE: datauri is shortened for readability
 uri = "data:image/svg+xml;charset=utf-8;base64,PHN2ZyB4bWxucz0iaHR0 ... GRkYiLz48L3N2Zz4="
 
-Eikogram::Svg::Datauri.new(uri).to_vector.to_emf.to_uri.content
+Eikogram::Svg::Datauri.new(uri).to_vector.content
+----
+
+Validate SVG content against a conformance profile (the default profile is
+`base`):
+
+[source,ruby]
+----
+require "eikogram/svg"
+
+result = Eikogram::Svg.validate(svg_bytes, profile: :base)
+result.valid?        # => true or false
+result.error_count   # number of errors
+result.errors        # validation issues; see Eikogram::Svg::Conform::ValidationResult
+
+file_result = Eikogram::Svg.validate_file("diagram.svg", profile: :svg_1_2_rfc)
+Eikogram::Svg::Conform::Profiles.list  # the shipped profile names
 ----
 
 
 ==== Publication pipeline
 
-`Eikogram::Svg::Publish` turns one EMF, PS, EPS or SVG figure into the formats a
-publication target needs and issues a conformance receipt. It has three entry
-points: the Ruby API, the `eikogram-svg publish` command and an Asciidoctor
-extension. All three use the same pipeline and write the same `receipt.json`.
+`Eikogram::Svg::Publish` turns one SVG figure into the formats a publication
+target needs and issues a conformance receipt. It has three entry points: the
+Ruby API, the `eikogram-svg publish` command and an Asciidoctor extension. All
+three use the same pipeline and write the same `receipt.json`.
 
 ===== Targets and formats
 
@@ -252,13 +285,13 @@ extension. All three use the same pipeline and write the same `receipt.json`.
 | Target | Output files
 
 | `html` | SVG
-| `print` | EPS and PNG
+| `print` | PNG
 |===
 
 The default is both targets (`:html` and `:print`). Use a separate output
 directory for each figure, because every run replaces `receipt.json` and the
 files beside it. Output files are named after the input, for example
-`diagram.svg`, `diagram.eps` and `diagram.png`.
+`diagram.svg` and `diagram.png`.
 
 [source,ruby]
 ----
@@ -299,12 +332,14 @@ The returned hash is also written to `receipt.json` in the output directory.
       }
     },
     {
-      "path": "build/diagram/diagram.eps",
-      "format": "eps",
+      "path": "build/diagram/diagram.png",
+      "format": "png",
       "sha256": "...",
       "conformance": {
-        "status": "unchecked",
-        "reason": "no EPS/PS conformance basis exists (claricle D22)"
+        "profile": "strict",
+        "validator_version": "...",
+        "status": "pass",
+        "findings_count": 0
       }
     }
   ]
@@ -312,33 +347,32 @@ The returned hash is also written to `receipt.json` in the output directory.
 ----
 
 `input`:: The input path as given.
-`outputs[].path`, `outputs[].format`:: The written file and its format (`svg`, `eps` or `png`).
+`outputs[].path`, `outputs[].format`:: The written file and its format (`svg` or `png`).
 `outputs[].sha256`:: SHA-256 hash of the written bytes.
 `conformance.profile`:: The validator profile used: `base` for SVG, `strict` for PNG.
-`conformance.validator_version`:: The version of the validator gem.
-`conformance.status`:: `pass` or `fail`; `unchecked` for EPS.
+`conformance.validator_version`:: The version of the validator: the embedded
+conformance lens version for SVG, the `eikopixel-png` version for PNG.
+`conformance.status`:: `pass` or `fail`.
 `conformance.findings_count`:: The number of errors plus warnings the validator reported.
-
-EPS figures carry no conformance verdict. Their status is `unchecked` with a
-fixed reason, because no EPS/PS conformance basis exists (claricle D22). The
-hash identifies the bytes only.
 
 A failed check is recorded in the receipt and does not raise. A conversion error
 raises and no receipt is issued; a receipt left by an earlier run is deleted
 first, so it never describes new files.
 
-===== Optional conformance gems
+===== Conformance validators
 
-The validators are not dependencies of `eikogram-svg`. Add them to your own Gemfile:
+SVG conformance is built into `eikogram-svg`: the embedded SVG conformance lens
+(`Eikogram::Svg::Conform`) validates the written SVG under the `base` profile.
+PNG conformance uses the optional `eikopixel-png` gem; add it to your own
+Gemfile:
 
 [source,ruby]
 ----
-gem "svg_conform"  # needed for the html target (SVG)
 gem "eikopixel-png"  # needed for the print target (PNG)
 ----
 
-Only the requested targets load their validators. A missing validator raises
-`Eikogram::Svg::ConformanceUnavailable`.
+Only the requested targets load their validators. A missing `eikopixel-png` gem
+raises `Eikogram::Svg::ConformanceUnavailable`.
 
 ===== `eikogram-svg publish` command
 
@@ -357,8 +391,8 @@ options, so use the Ruby API for figures with text that publish to PNG.
 
 ===== Asciidoctor extension
 
-Load the extension with `-r eikogram/svg/asciidoctor`. It needs Asciidoctor and the
-validator gems for the targets in use.
+Load the extension with `-r eikogram/svg/asciidoctor`. It needs Asciidoctor and
+`eikopixel-png` for the `print` target.
 
 [source,sh]
 ----
@@ -366,10 +400,10 @@ asciidoctor -r eikogram/svg/asciidoctor document.adoc
 asciidoctor -r eikogram/svg/asciidoctor -b html5 -a eikogram-svg-conformance=error document.adoc
 ----
 
-For each block image whose local target ends in `.emf`, `.ps`, `.eps` or
-`.svg`, the extension publishes the figure and points the image at the
-published file. The backend chooses the target: `html5` uses `html` (SVG);
-`pdf` and `docx` use `print` (PNG). Other backends are left untouched.
+For each block image whose local target ends in `.svg`, the extension publishes
+the figure and points the image at the published file. The backend chooses the
+target: `html5` uses `html` (SVG); `pdf` and `docx` use `print` (PNG). Other
+backends are left untouched.
 
 Output goes beside the source image in `eikogram-svg/<file name>/<target>/`, with its
 `receipt.json`. The block gets a `eikogram-svg-receipt` attribute with the receipt
@@ -380,13 +414,13 @@ The `eikogram-svg-conformance` document attribute chooses what a failed check do
 `warn` (default):: Log a warning and continue.
 `error`:: Raise `Eikogram::Svg::Asciidoctor::ConformanceError` and stop the conversion.
 
-Any other value raises `ArgumentError`. EPS outputs are `unchecked` and never
-fail. The extension uses the empty font defaults, so a figure with text
-converted for `pdf` or `docx` needs the Ruby API with explicit fonts.
+Any other value raises `ArgumentError`. The extension uses the empty font
+defaults, so a figure with text converted for `pdf` or `docx` needs the Ruby API
+with explicit fonts.
 
 ==== Binary PNG results
 
-`to_png` returns a `Eikogram::Svg::Png` from any supported vector class. Pass explicit
+`to_png` returns a `Eikogram::Svg::Png` from an `Eikogram::Svg::Svg`. Pass explicit
 font and fallback collections, including empty collections for text-free SVG:
 
 [source,ruby]
@@ -434,8 +468,20 @@ scale is a decimal string. PNG results share the image file lifecycle below:
 `path` and `file_size` raise before a write, the first no-argument `write` uses a
 temporary file, and subsequent no-argument writes reuse the written path.
 The CLI does not accept a PNG file as input, and `Eikogram::Svg::Png` has no vector
-data-URI API. As a Ruby object, `Eikogram::Svg::Png` wraps PNG bytes and can embed
-them in an SVG (`to_svg`) or an EMF (`to_emf`).
+data-URI API.
+
+==== PDF results
+
+`to_pdf` returns a `Eikogram::Svg::Pdf`:
+
+[source,ruby]
+----
+pdf = Eikogram::Svg::Svg.from_path("diagram.svg").to_pdf
+pdf.write("diagram.pdf").path
+----
+
+The current PDF renderer emits a single page sized from the SVG viewport; it
+does not yet paint SVG child elements.
 
 
 ==== PNG safety, errors, and conformance
@@ -469,7 +515,7 @@ killable process; the synchronous native call has no safe in-process cancellatio
 |`Eikogram::Svg::MalformedSvgError` |Malformed SVG/XML |4
 |`Eikogram::Svg::FontError` |Invalid, duplicate, missing family, or missing glyph face |4
 |`Eikogram::Svg::ForbiddenExternalReferenceError` |DOCTYPE internal subset or non-inline reference |4
-|`Eikogram::Svg::RenderLimitError` |Input, font, dimension, pixel, or buffer bound |4
+|`Eikogram::Svg::RenderLimitError` |Input, font, dimension, pixel, or buffer bound |5
 |`Eikogram::Svg::UnsupportedPlatformError`, `Eikogram::Svg::RendererLoadError`
 |Unsupported platform or unavailable packaged renderer |5
 |`Eikogram::Svg::NativeRenderError`, `Eikogram::Svg::PngEncodingError`
@@ -519,81 +565,44 @@ those bytes and does not depend on transform pipeline internals.
 
 ==== What is supported?
 
-There are several vector classes which support conversion between each other:
-
-[source,ruby]
-----
-Eikogram::Svg::Eps
-Eikogram::Svg::Ps
-Eikogram::Svg::Emf
-Eikogram::Svg::Svg
-----
-
-Each of them converts to every other format in that list, and to PNG through
-`to_png` and PDF through `to_pdf`. The conversion methods are:
+The gem's model class is `Eikogram::Svg::Svg`, which represents an SVG
+document. Its output methods are:
 
 [cols="1,4",options="header"]
 |===
-|Class |Conversion methods
-|`Eikogram::Svg::Eps` |`to_ps`, `to_emf`, `to_svg`, `to_png`, `to_pdf`
-|`Eikogram::Svg::Ps` |`to_eps`, `to_emf`, `to_svg`, `to_png`, `to_pdf`
-|`Eikogram::Svg::Emf` |`to_eps`, `to_ps`, `to_svg`, `to_png`, `to_pdf`
-|`Eikogram::Svg::Svg` |`to_eps`, `to_ps`, `to_emf`, `to_png`, `to_pdf`
+|Class |Methods
+|`Eikogram::Svg::Svg` |`to_png`, `to_pdf`, `content`, `write`, `width`, `height`, `to_uri`
 |===
 
-No class converts to its own format, and `to_png` takes the keyword arguments
-the PNG sections above describe.
+The legacy conversion methods (`to_eps`, `to_ps`, `to_emf`) and the `Emf`,
+`Eps` and `Ps` classes were removed in 0.14.0. Cross-format conversion lives
+in the `claricle` hub gem:
+https://github.com/claricle/claricle[claricle/claricle].
 
-PDF conversion returns a `Eikogram::Svg::Pdf`. EMF, EPS and PS first convert to SVG.
-The current PDF renderer emits a single page sized from the SVG viewport;
-it does not yet paint SVG child elements.
-
-[source,sh]
-----
-eikogram-svg -f pdf -o figure.pdf figure.svg
-----
+An SVG document can be instantiated in several ways:
 
 [source,ruby]
 ----
-Eikogram::Svg::Emf.from_path("figure.emf").to_pdf.write("figure.pdf")
-----
-
-Each of them can be instantiated in several ways:
-
-[source,ruby]
-----
-Eikogram::Svg::Eps.from_path("images/img.eps")
-Eikogram::Svg::Eps.from_content("%!PS-Adobe-3.0...")
-Eikogram::Svg::Eps.from_datauri("data:image/svg+xml;base64,PHN2 ... 2Zz4=")
-Eikogram::Svg::Eps.from_node(Nokogiri::XML(
-  "<image mimetype="application/postscript" alt="3">
-    %!PS-Adobe-3.0 EPSF-3.0 ...
-   </image>"
-).child)
-----
-
-Converting to other formats:
-
-[source,ruby]
-----
-Eikogram::Svg::Eps.from_content(content).to_ps
-Eikogram::Svg::Eps.from_content(content).to_emf
-Eikogram::Svg::Eps.from_content(content).to_svg
+Eikogram::Svg::Svg.from_path("images/diagram.svg")
+Eikogram::Svg::Svg.from_content('<svg xmlns="http://www.w3.org/2000/svg"/>')
+Eikogram::Svg::Svg.from_datauri("data:image/svg+xml;base64,PHN2 ... 2Zz4=")
+Eikogram::Svg::Svg.new('<svg xmlns="http://www.w3.org/2000/svg"/>')
+Eikogram::Svg::Svg.from_node(node)
 ----
 
 Several ways of getting content of an object:
 
 [source,ruby]
 ----
-Eikogram::Svg::Eps.from_content(content).to_svg.content
-Eikogram::Svg::Eps.from_content(content).to_svg.to_uri.content # as datauri
-Eikogram::Svg::Eps.from_content(content).to_svg.write.path
+Eikogram::Svg::Svg.from_path("diagram.svg").content
+Eikogram::Svg::Svg.from_path("diagram.svg").to_uri.content # as datauri
+Eikogram::Svg::Svg.from_path("diagram.svg").write("diagram.svg").path
 ----
 
 
 ==== Datauri
 
-Also there is the `Eikogram::Svg::Datauri` class which represents eikogram-svg images in
+Also there is the `Eikogram::Svg::Datauri` class which represents SVG images in
 the datauri format.
 
 Convert an SVG datauri to a plain SVG:
@@ -605,19 +614,43 @@ uri = "data:image/svg+xml;charset=utf-8;base64,PHN2ZyB4bWxucz0iaHR0 ... GRkYiLz4
 Eikogram::Svg::Datauri.new(uri).to_vector.content
 ----
 
-Convert an EPS file to its datauri representation:
+Convert an SVG object to its datauri representation:
 
 [source,ruby]
 ----
-eps = Eikogram::Svg::Eps.from_path("img.eps")
-Eikogram::Svg::Datauri.from_vector(eps).content
+svg = Eikogram::Svg::Svg.from_path("diagram.svg")
+Eikogram::Svg::Datauri.from_vector(svg).content
 ----
 
 There is also a simplified API for this case:
 
 [source,ruby]
 ----
-Eikogram::Svg::Eps.from_path("img.eps").to_uri.content
+Eikogram::Svg::Svg.from_path("diagram.svg").to_uri.content
+----
+
+
+==== SVG conformance lens
+
+The SVG conformance lens is embedded in this gem as
+`Eikogram::Svg::Conform`. It validates SVG documents against profiles of
+requirements and remediates violations where a fixable remediation exists.
+The profiles are consumer policy declared in YAML under `config/profiles/`;
+see `Eikogram::Svg::Conform::Profiles.list` for the shipped names.
+
+[source,ruby]
+----
+# Validate SVG bytes (default profile is :base)
+result = Eikogram::Svg.validate(svg_bytes, profile: :base)
+result.valid?
+result.errors       # Eikogram::Svg::Conform::Errors::ValidationIssue instances
+
+# Validate a file
+Eikogram::Svg.validate_file("diagram.svg", profile: :svg_1_2_rfc)
+
+# Validator options and remediation
+validator = Eikogram::Svg::Conform::Validator.new
+Eikogram::Svg::Conform::RemediationRunner.new(profile: :base)
 ----
 
 
@@ -768,7 +801,7 @@ with the `#path` API:
 
 [source,ruby]
 ----
-vector = Eikogram::Svg::Eps.from_path("img.eps")
+vector = Eikogram::Svg::Svg.from_path("diagram.svg")
 vector.path
 ----
 
@@ -792,8 +825,8 @@ providing an argument with a desired path:
 
 [source,ruby]
 ----
-vector.write("images/img.eps")
-vector.path # => "images/img.eps"
+vector.write("images/diagram.svg")
+vector.path # => "images/diagram.svg"
 ----
 
 Since an image can be initially read from a disk, it also keeps an initial
@@ -802,7 +835,7 @@ purposes.
 
 [source,ruby]
 ----
-vector.initial_path # => "storage/images/img.eps"
+vector.initial_path # => "storage/images/diagram.svg"
 ----
 
 ==== Additional properties
@@ -814,7 +847,7 @@ The following additional properties are supported:
 Datauri#mime
 Datauri#height
 Datauri#width
-Vector (Eps, Ps, Svg, Emf)
+Vector (Svg)
 Vector#mime
 Vector#size
 Vector#file_size
@@ -831,27 +864,12 @@ Png#warnings
 
 == Development
 
-=== Regenerating test fixtures
-
-Some test fixtures are generated by external tools (Ghostscript, Inkscape, cairo).
-When these tools are updated, the reference files may need to be regenerated.
-
-To regenerate all test fixtures:
+=== Running the tests
 
 [source,sh]
 ----
-bundle exec rake regenerate_fixtures
-
+bundle exec rspec
 ----
-
-This will update the following files:
-
-* `spec/examples/ps2eps/ref.eps` - PS to EPS conversion reference
-* `spec/examples/ps2svg/ref.svg` - PS to SVG conversion reference
-* `spec/examples/svg/doc2-ref.xml` - SVG mapping reference
-
-NOTE: After regenerating fixtures, review the changes to ensure they are expected
-before committing.
 
 === Releasing
 

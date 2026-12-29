@@ -6,149 +6,69 @@ nav_order: 1
 ---
 = Conversion
 
-This page states which transformer performs which of the twelve vector conversions.
+This page states what Eikogram::Svg converts and where cross-format conversion lives.
 
 == Purpose
 
-This page explains the conversion capability as a whole. The reference section documents each pair in isolation, and this page states the rule that decides the path of a conversion, so that a reader can predict the path of a conversion that is not written out on the page.
+This page answers two questions. The first is which output formats Eikogram::Svg
+produces from an SVG document. The second is where a caller finds the conversion
+between EMF, EPS, PS and SVG, which is no longer part of this gem.
 
-== The rule that decides the path of a conversion
+== What Eikogram::Svg converts
 
-Eikogram::Svg uses three transformers, and each of them converts between one non-SVG format and SVG. The `postsvg` transformer converts PostScript and EPS to SVG and converts SVG to PostScript and EPS. The `emfsvg` transformer converts EMF to SVG and SVG to EMF. SVG is therefore the only format that every transformer can produce and the only format that every transformer can consume.
+Eikogram::Svg converts an SVG document to two output formats:
 
-The rule follows from that arrangement. A conversion whose source or target is SVG is performed by one transformer in one step. A conversion whose source and target are both non-SVG formats is performed in two steps through an SVG object in the middle.
-
-The twelve vector conversions are the following, and the table names the transformer or the transformers that perform each of them.
-
-[cols="1,1,3",options="header"]
+[cols="1,3",options="header"]
 |===
-|Source|Target|Path of the conversion
+|Input format|Output formats
 
-|EPS
-|SVG
-|`postsvg` parses the EPS source into a typed program and renders SVG from that program.
-
-|EPS
-|PS
-|The conversion to SVG, and then `postsvg` serializes the SVG into PostScript.
-
-|EPS
-|EMF
-|The conversion to SVG, and then `emfsvg` translates the SVG into EMF records.
-
-|PS
-|SVG
-|`postsvg` parses the PS source into a typed program and renders SVG from that program.
-
-|PS
-|EPS
-|The conversion to SVG, and then `postsvg` serializes the SVG with the EPSF-3.0 header.
-
-|PS
-|EMF
-|The conversion to SVG, and then `emfsvg` translates the SVG into EMF records.
-
-|EMF
-|SVG
-|`emfsvg` parses the metafile into the typed record model of the `emf` gem and renders SVG from those records.
-
-|EMF
-|EPS
-|The conversion to SVG, and then `postsvg` serializes the SVG with the EPSF-3.0 header.
-
-|EMF
-|PS
-|The conversion to SVG, and then `postsvg` serializes the SVG into PostScript.
-
-|SVG
-|EPS
-|`postsvg` parses the SVG and serializes it with the EPSF-3.0 header.
-
-|SVG
-|PS
-|`postsvg` parses the SVG and serializes it into PostScript.
-
-|SVG
-|EMF
-|`emfsvg` parses the SVG, translates it into EMF records, and serializes those records with the model of the `emf` gem.
+|`svg`
+|`png` (via `svgpng`), `pdf` (via `eikogram-pdf`)
 |===
 
-The rule is visible in the implementation of the format classes. `Eikogram::Svg::Eps#to_emf` is implemented as `to_svg.to_emf`, and `Eikogram::Svg::Emf#to_ps` is implemented as `to_svg.to_ps`, and `Eikogram::Svg::Svg#to_eps` calls `Postsvg.to_eps` directly.
+Both output formats are output-only: neither a PNG file nor a PDF file is
+accepted as an input. The command line detects the input format from the file
+content with `Eikogram::Svg::FileMagic.detect` and refuses any input that is
+not SVG with exit status 2.
 
-== What a conversion produces
-
-A conversion method returns an object of the target class and does not write a file. The bytes of the drawing are held in memory until a caller invokes `write`, which gives the caller the choice between inspecting the intermediate result, converting it again, and storing it.
+[source,sh]
+----
+eikogram-svg -f png -o diagram.png diagram.svg
+eikogram-svg -f pdf -o diagram.pdf diagram.svg
+----
 
 [source,ruby]
 ----
 require "eikogram/svg"
 
-eps = Eikogram::Svg::Eps.from_path("diagram.eps")
-
-# The intermediate SVG object is an ordinary object.
-svg = eps.to_svg
-svg.class     # Eikogram::Svg::Svg
-svg.content   # the SVG bytes
-
-# The second hop consumes that object.
-emf = svg.to_emf
-emf.class     # Eikogram::Svg::Emf
+svg = Eikogram::Svg::Svg.from_path("diagram.svg")
+svg.to_png.write("diagram.png").path
+svg.to_pdf.write("diagram.pdf").path
 ----
 
-The composed expression and the direct method reach the same target class.
+== Cross-format conversion lives in claricle
 
-[source,ruby]
-----
-eps.to_emf.class        # Eikogram::Svg::Emf
-eps.to_svg.to_emf.class # Eikogram::Svg::Emf
-----
+Version 0.14.0 removed the conversion layer from Eikogram::Svg. The
+`Eikogram::Svg::Emf`, `Eikogram::Svg::Eps` and `Eikogram::Svg::Ps` classes and
+the `to_emf`, `to_eps` and `to_ps` methods no longer exist; requiring them
+raises `NameError`.
 
-== PNG output
+Conversions between EMF, EPS, PS and SVG live in the
+https://github.com/claricle/claricle[claricle] hub gem, which provides the
+`claricle convert` command and the `Claricle.convert` Ruby API. A caller who
+needs one of those conversions installs the `claricle` gem instead of
+`eikogram-svg`.
 
-PNG is output-only, and every vector class renders to PNG. The four `to_png` methods take the same keyword arguments, which are the render profile and the two font collections, and the three methods on `Eikogram::Svg::Eps`, `Eikogram::Svg::Ps` and `Eikogram::Svg::Emf` convert to SVG first and then render that SVG.
+== The publication pipeline
 
-[source,ruby]
-----
-png = Eikogram::Svg::Emf.from_path("chart.emf").to_png(
-  profile: { width: 1200, background: "#ffffff" },
-  fonts: {},
-  fallback_fonts: [],
-)
-png.class  # Eikogram::Svg::Png
-----
-
-The renderer does not search the fonts of the host, so a drawing that contains text needs a font file that the caller names. link:../../reference/png/[PNG output] documents the profile, the font contract, the enforced limits and the error classes.
-
-== The conversions that Eikogram::Svg refuses
-
-Three conversions are refused, and the command line reports each of them with its own status.
-
-A file is not converted to its own format, because a conversion to the same format is not a transformation of the drawing. The command line reports this case with exit status 7.
-
-A PNG file is not an input file, because PNG is a raster format and Eikogram::Svg converts vector drawings. The command line reports a PNG input with exit status 2.
-
-PDF is neither an input format nor an output format. The command line reports `-f pdf` with exit status 3 and the message that begins `Unsupported output format 'pdf'`.
-
-The reference section documents each conversion pair with its path. link:../../reference/eps-svg/[EPS and SVG], link:../../reference/ps-svg/[PS and SVG] and link:../../reference/emf-svg/[EMF and SVG] cover the direct lanes, and link:../../reference/eps-ps/[EPS and PS], link:../../reference/eps-emf/[EPS and EMF] and link:../../reference/ps-emf/[PS and EMF] cover the pairs that pass through SVG.
-
-== How compatibility is established
-
-Each transformer proves its own compatibility, and Eikogram::Svg inherits that evidence rather than replacing it with an assertion of its own.
-
-The `emfsvg` transformer enforces compatibility with strict byte comparisons against a pinned corpus and against committed SVG artifacts, and it treats a lossy semantic matcher as a diagnostic tool rather than as an acceptance gate. The `postsvg` transformer proves its reverse direction with a round-trip contract over a pinned SVG corpus, and it compares the program that it built from the SVG with the program that it parsed from the PostScript it emitted.
-
-Eikogram::Svg adds its own specification suite over the composition, which is the part that neither transformer can test. That suite converts each fixture of the repository through the documented path of its pair and asserts the result against the committed reference file of that pair. The assertion differs by pair. A conversion from SVG or EMF that ends in PostScript or EPS is compared as normalized text, in which a creation date and a creator string are substituted before the comparison. EMF to SVG is compared as equivalent XML. A conversion that starts from EPS or PS is asserted by the format signature of its result, and the reference file of that pair records a bounding-box comment that differs from the one that the current transformer emits. The suite also checks the conversion table of the command line against the public conversion methods of the format classes, so a method and the help text cannot disagree.
-
-== Performance
-
-No conversion in Eikogram::Svg starts an external process, so the cost of a conversion is the cost of parsing the source into a model and serializing the target from that model. Two consequences follow.
-
-A conversion that passes through SVG parses the source twice, once into the intermediate SVG and once out of it, because the intermediate hop serializes the SVG bytes and the second transformer parses those bytes again. A caller who needs the same drawing in several formats therefore converts from SVG once instead of converting the non-SVG source repeatedly.
-
-The two transformers take seconds to load, and the command line loads them only when a conversion needs one. The `--version` and `--help` options of the program do not load a transformer at all.
+`Eikogram::Svg::Publish` converts one SVG figure into the formats that a
+publication target needs, which are SVG for the `html` target and PNG for the
+`print` target, and writes a conformance receipt beside the outputs. It is
+documented in the link:../guides/pipeline/[Pipeline examples] guide and in the
+link:../reference/api/[Ruby API reference].
 
 == Next steps
 
-* link:../../reference/cli/[Command-line reference] lists the options and the exit statuses of the program.
-* link:../../reference/api/[Ruby API reference] documents the conversion methods of each class.
-* link:../../understanding/transformers/[Transformer architecture] states how each transformer is built.
+* link:format-detection/[Format detection] states how the input format is detected.
+* link:../reference/png/[PNG output] documents PNG rendering.
+* link:../guides/error-handling/[Error handling] lists the error classes.

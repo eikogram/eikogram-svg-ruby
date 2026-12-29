@@ -10,43 +10,36 @@ This page states how Eikogram::Svg identifies the format of a file from the cont
 
 == Purpose
 
-This page documents `Eikogram::Svg::FileMagic.detect`, which is the method that decides the class of a loaded drawing. A reader who knows the signatures and the order of the tests can predict the class of any file, and can explain a detection that returned an unexpected symbol.
+This page documents `Eikogram::Svg::FileMagic.detect`, which decides the format
+of a file from its bytes. The command line uses the result to accept an SVG
+input file and to refuse any other input.
 
 == Why the file name is not used
 
-The name of a file is metadata that any tool can rewrite, and the extension of a file is frequently wrong. A figure that is exported from one application and renamed by another keeps the content of its original format while acquiring the extension of a different one, and a pipeline that trusts the extension then hands the drawing to the wrong parser.
+The name of a file is metadata that any tool can rewrite, and the extension of
+a file is frequently wrong. A figure that is exported from one application and
+renamed by another keeps the content of its original format while acquiring the
+extension of a different one, and a pipeline that trusts the extension then
+hands the file to the wrong parser.
 
-Eikogram::Svg therefore reads the content of the file and ignores its name. The method `Eikogram::Svg::FileMagic.detect(path)` takes a path, reads the beginning of the file, and returns a symbol that names the format.
-
-A fixture of the gem's own test suite demonstrates the behaviour. The file `spec/examples/eps_but_svg_extension.svg` carries an SVG extension, and its content begins with the EPS signature.
-
-[source,shell]
-----
-head -c 30 spec/examples/eps_but_svg_extension.svg
-%!PS-Adobe-3.0 EPSF-3.0
-----
-
-The detection returns `:eps`, and the command line converts the file as EPS.
-
-[source,shell]
-----
-eikogram-svg -f png -o circle.png spec/examples/eps_but_svg_extension.svg
-Output file was written to circle.png
-----
+Eikogram::Svg therefore reads the content of the file and ignores its name.
+`Eikogram::Svg::FileMagic.detect(path)` reads the beginning of the file and
+returns a symbol that names the format.
 
 == The method and its result
 
-`Eikogram::Svg::FileMagic.detect(path)` accepts one argument, which is a path to a file. The method returns one of six values.
+`Eikogram::Svg::FileMagic.detect(path)` accepts one argument, which is a path
+to a file. The method returns one of six values.
 
 [cols="2,3",options="header"]
 |===
 |Result|Condition that produces it
 
 |`:eps`
-|The first 30 bytes of the file are the EPS signature.
+|The first 30 bytes of the file are the EPS signature, `%!PS-Adobe-3.0 EPSF-3.0` or `%!PS-Adobe-3.1 EPSF-3.0`.
 
 |`:ps`
-|The first 17 bytes of the file are the PostScript signature, and the EPS test did not match.
+|The first 17 bytes of the file are the PostScript signature, `%!PS-Adobe-3.0`, and the EPS test did not match.
 
 |`:emf`
 |The file begins with the four-byte EMF signature.
@@ -58,14 +51,24 @@ Output file was written to circle.png
 |The first 4096 bytes of the file contain the text `<svg`, and no earlier test matched.
 
 |`nil`
-|No test matched, which means that the file is not a drawing of a supported format.
+|No test matched, which means that the file is not a drawing of a format that the detector knows.
 |===
 
-The method takes a path and not a string of content, and Eikogram::Svg does not offer a content-based variant. A caller who holds the bytes of a drawing without a file writes those bytes to a temporary file before detecting their format, or passes them to the factory method of the class that the caller already knows.
+The method takes a path and not a string of content. A caller who holds the
+bytes of a drawing without a file writes those bytes to a temporary file before
+detecting their format, or passes them to the factory method of the class that
+the caller already knows.
+
+The detector recognises the signatures of the vector family even though
+Eikogram::Svg itself accepts only SVG input; the `claricle` hub gem uses the
+same vocabulary. The `eikogram-svg` command line accepts `:svg` and refuses the
+other formats with exit status 2 and the message that lists the supported
+input formats.
 
 == The signatures
 
-The signatures are byte strings, and each of them is a declared constant of `Eikogram::Svg::FileMagic`.
+The signatures are byte strings, and each of them is a declared constant of
+`Eikogram::Svg::FileMagic`.
 
 [cols="2,3",options="header"]
 |===
@@ -81,83 +84,26 @@ The signatures are byte strings, and each of them is a declared constant of `Eik
 |`%!PS-Adobe-3.0`
 
 |`EMF_MAGIC`
-|The four bytes `01 00 00 00`
+|Four bytes of value 1, the EMF record type of the header record
 
 |`PNG_MAGIC`
-|The eight bytes `89 50 4E 47 0D 0A 1A 0A`
+|The eight-byte PNG signature
 |===
 
-The two EPS constants exist because the PostScript language level of an encapsulated file is either 3.0 or 3.1. Both constants are tested against the same 30-byte slice of the file, so an encapsulated file of either level is reported as `:eps`.
+The order of the tests is the order of the table in the previous section: the
+EPS test runs first, then the PS test, then the binary tests, and the SVG test
+runs last because it reads 4096 bytes rather than a fixed prefix.
 
-The distinction between EPS and PS rests on the `EPSF-3.0` marker rather than on the language level. A file that begins with `%!PS-Adobe-3.0 EPSF-3.0` is encapsulated, and a file that begins with `%!PS-Adobe-3.0` followed by something else is a plain PostScript program.
+== What the detection does not do
 
-== The order of the tests
-
-The tests run in a fixed order, and the order is significant because two of the signatures share a prefix.
-
-. The method reads the first 100 bytes of the file in binary mode. An empty file yields an empty string rather than an error.
-. The first 30 bytes are compared with `EPS_30_MAGIC` and with `EPS_31_MAGIC`, and a match returns `:eps`.
-. The first 17 bytes are compared with `PS_MAGIC`, and a match returns `:ps`.
-. The beginning of the file is compared with `EMF_MAGIC`, and a match returns `:emf`.
-. The beginning of the file is compared with `PNG_MAGIC`, and a match returns `:png`.
-. The first 4096 bytes are searched for the text `<svg`, and a match returns `:svg`.
-. When no test matched, the method returns `nil`.
-
-The EPS test runs before the PS test because the EPS signature begins with the PS signature. A reversed order would report every encapsulated file as a plain PostScript program.
-
-The SVG test runs last because it is the only test that searches for text rather than comparing a prefix, and because an SVG document may carry an XML declaration, a comment, or a DOCTYPE before its root element.
-
-== Reading a detection from Ruby
-
-The following statement reports the format of a file without loading the drawing into a format class.
-
-[source,ruby]
-----
-require "eikogram/svg"
-
-Eikogram::Svg::FileMagic.detect("diagram.eps")  # => :eps
-Eikogram::Svg::FileMagic.detect("drawing.svg")  # => :svg
-Eikogram::Svg::FileMagic.detect("unknown.bin")  # => nil
-----
-
-The command line performs that detection once per conversion and uses the result to select the class that loads the file. A conversion therefore reports an undetectable input as status 2 and names the file in its message.
-
-[source,shell]
-----
-eikogram-svg -f svg -o diagram.svg photograph.jpg
-----
-
-[source,shell]
-----
-Could not detect a supported input format in 'photograph.jpg'. Please provide a file of one of the following formats: 'eps', 'ps', 'emf', 'svg'.
-----
-
-The exit status of that command is 2.
-
-== The case of a PNG file
-
-The detection reports `:png` for a file that begins with the PNG signature, and the command line then refuses that file as an input. PNG is a raster format, and Eikogram::Svg converts vector drawings, so the refusal is a statement about the capability rather than a failure of the detection.
-
-[source,shell]
-----
-eikogram-svg -f svg -o diagram.svg image.png
-----
-
-[source,shell]
-----
-PNG is an output-only format: 'image.png' cannot be an input file. Please provide a file of one of the following formats: 'eps', 'ps', 'emf', 'svg'.
-----
-
-The exit status of that command is 2. link:../../reference/png/[PNG output] documents the output side of the format.
-
-== Choosing a format explicitly
-
-The factory methods of the format classes do not detect anything. `Eikogram::Svg::Eps.from_path` reads the bytes of the file and records its path, and it returns a `Eikogram::Svg::Eps` object whatever the file contains, because the caller has already stated the format.
-
-That behaviour is useful when a file carries a signature that the detection does not know, and it is a hazard when the caller guesses. A caller who forces a class onto a file of a different format receives a failure from the transformer rather than from the detection.
+The detector does not parse the file and does not validate it. A file that
+begins with an SVG root tag and is malformed later is still reported as
+`:svg`; the malformed document is rejected by the SVG parser, or by the
+conformance lens, after detection. The detector also does not establish the
+version or the language level of a file beyond the bytes that the signature
+itself carries.
 
 == Next steps
 
-* link:../conversion/[Conversion] states what happens to a drawing after its format is known.
-* link:../../reference/api/[Ruby API reference] documents `Eikogram::Svg::FileMagic` and the factory methods.
-* link:../../guides/error-handling/[Error handling] resolves a detection that returned `nil`.
+* link:../reference/cli/[Command-line reference] states how each result of the detector affects the command line.
+* link:../reference/api/[Ruby API reference] documents `FileMagic.detect`.

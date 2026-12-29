@@ -10,7 +10,7 @@ This page documents the raster output of Eikogram::Svg.
 
 == Purpose
 
-This page records the one raster format of the gem. PNG is an output format and never an input format, and every vector class renders to it. The page states the render profile, the font contract, the reference policy, the enforced limits, the error classes, and the platform packages that carry the renderer.
+This page records the one raster format of the gem. PNG is an output format and never an input format, and `Eikogram::Svg::Svg#to_png` renders to it. The page states the render profile, the font contract, the reference policy, the enforced limits, the error classes, and the platform packages that carry the renderer.
 
 == The position of PNG in the gem
 
@@ -21,18 +21,18 @@ The command line reports a PNG input with exit status 2 and a message that state
 [source,shell]
 ----
 $ eikogram-svg -f svg -o diagram.svg image.png
-PNG is an output-only format: 'image.png' cannot be an input file. Please provide a file of one of the following formats: 'eps', 'ps', 'emf', 'svg'.
+PNG is an output-only format: 'image.png' cannot be an input file. Please provide a file of one of the following formats: 'svg'.
 ----
 
 The Ruby interface has no data-URI decoder for PNG either. `Eikogram::Svg::Datauri` selects a vector class from the media type of a URI, and a URI that declares `image/png` raises `Eikogram::Svg::ConversionError` instead of returning an object.
 
-== The four render methods
+== The render method
 
-Each vector class declares `to_png`, and the method takes three keyword arguments.
+`Eikogram::Svg::Svg` declares `to_png`, and the method takes four keyword arguments.
 
 [source,ruby]
 ----
-Eikogram::Svg::Eps#to_png(fonts:, fallback_fonts:, profile: {})
+Eikogram::Svg::Svg#to_png(fonts: nil, fallback_fonts: nil, font_manifest: nil, profile: {})
 ----
 
 [cols="2,3",options="header"]
@@ -47,11 +47,14 @@ Eikogram::Svg::Eps#to_png(fonts:, fallback_fonts:, profile: {})
 
 |`fallback_fonts`
 |An array of font faces, which the renderer tries in the order supplied. A drawing without text takes an empty array.
+
+|`font_manifest`
+|A `Eikogram::Svg::FontManifest` loaded from YAML. It supplies the fonts in place of `fonts` and `fallback_fonts`.
 |===
 
-`fonts` and `fallback_fonts` are required keywords and have no default, which is why a drawing without text passes empty collections rather than omitting the arguments.
+The keywords default to `nil`, and the convenience path of `Eikogram::Svg::Svg#to_png` fills missing `fonts` and `fallback_fonts` with empty collections through `FontManifest.resolve`. A caller that passes explicit collections passes empty ones for a text-free drawing.
 
-The three methods on `Eikogram::Svg::Eps`, `Eikogram::Svg::Ps` and `Eikogram::Svg::Emf` convert to SVG and render that SVG. The method on `Eikogram::Svg::Svg` renders its own content. Every render therefore passes through SVG and none passes through EMF or PostScript.
+The only vector class of the gem is `Eikogram::Svg::Svg`, so every render starts from an SVG document.
 
 == The render profile
 
@@ -130,7 +133,7 @@ A drawing that requests a family for which no face and no fallback was given fai
 
 [source,shell]
 ----
-$ eikogram-svg -f png -o diagram.png diagram.ps
+$ eikogram-svg -f png -o diagram.png diagram.svg
 No font face was given for font family "Helvetica"
 ----
 
@@ -252,12 +255,9 @@ Those bounds are allocation bounds and not a time budget. A synchronous native r
 
 |`to_svg`
 |A `Eikogram::Svg::Svg` that embeds the PNG bytes in an SVG document.
-
-|`to_emf`
-|A `Eikogram::Svg::Emf` that embeds the PNG bytes in an EMF document.
 |===
 
-The two embedding methods are the only conversions that a PNG object performs. The class has no `to_uri`, because a raster image has no vector data-URI representation in this gem.
+`to_svg` is the only method that converts a PNG object to another format. The class has no `to_uri`, because a raster image has no vector data-URI representation in this gem.
 
 == The error classes of a render
 
@@ -314,7 +314,7 @@ The renderer is a compiled library, and it is packaged per platform rather than 
 
 The seven native targets are `arm64-darwin`, `x86_64-darwin`, `x86_64-linux`, `aarch64-linux`, `x86_64-linux-musl`, `aarch64-linux-musl` and `x64-mingw-ucrt`. On one of those targets RubyGems selects the native package of the `svgpng` dependency, and PNG rendering works as soon as the gem is installed.
 
-On any other platform RubyGems selects the `ruby` shell package of the same version. That package carries the Ruby interface of the renderer and no compiled library. Requiring Eikogram::Svg still works, every conversion between EPS, PS, EMF and SVG still works, and a request for PNG output raises `Eikogram::Svg::UnsupportedPlatformError`.
+On any other platform RubyGems selects the `ruby` shell package of the same version. That package carries the Ruby interface of the renderer and no compiled library. Requiring Eikogram::Svg still works, the SVG model, the conformance lens and PDF output still work, and a request for PNG output raises `Eikogram::Svg::UnsupportedPlatformError`.
 
 The renderer is loaded when PNG output is requested and not when Eikogram::Svg is required. A caller who never requests PNG never loads the compiled library and never learns whether the host has one.
 

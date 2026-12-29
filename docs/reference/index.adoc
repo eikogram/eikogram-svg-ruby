@@ -6,56 +6,43 @@ has_children: true
 ---
 = Reference
 
-This section documents the two interfaces and each conversion pair.
+This section documents the command line, the Ruby API and the output formats of Eikogram::Svg.
 
 == Purpose
 
-This section is the factual record of Eikogram::Svg. Each page documents one subject in isolation and states what that subject does, what it returns, and what it refuses. The pages do not explain why the gem is arranged as it is, which is the subject of the link:../understanding/[Understanding] section.
+This section is the factual record of Eikogram::Svg. Each page documents one
+subject in isolation and states what that subject does, what it returns, and
+what it refuses. The pages do not explain why the gem is arranged as it is,
+which is the subject of the link:../understanding/[Understanding] section.
 
 == The two interfaces
 
-link:cli/[Command-line reference] documents the `eikogram-svg` program. The page records the usage line, the conversion table, every option, and every exit status, and it states the three conversions that the program refuses.
+link:cli/[Command-line reference] documents the `eikogram-svg` program. The
+page records the usage lines, the supported conversions, every option, and
+every exit status.
 
-link:api/[Ruby API reference] documents the `Eikogram::Svg` module. The page records every public class with its factory methods, its conversion methods, and its properties, and it records the SVG mapping and the composed SVG transforms.
+link:api/[Ruby API reference] documents the `Eikogram::Svg` module. The page
+records every public class with its factory methods, its output methods and its
+properties, the publication pipeline, the embedded conformance lens, the SVG
+mapping and the composed SVG transforms.
 
-Both interfaces call the same conversion methods, so a conversion that one interface refuses is refused by the other.
+== The output formats
 
-== The conversion pairs
+link:png/[PNG output] documents the raster output format of the gem: the render
+profile, the explicit font contract, the enforced limits, the reference policy,
+the error classes, and the platform packages that carry the renderer.
 
-The four vector formats form six pairs, and each page documents both directions of one pair. The first three pages cover the pairs that a transformer performs directly, and the second three cover the pairs that pass through SVG.
+The gem also writes PDF through the `eikogram-pdf` dependency:
+`Eikogram::Svg::Svg#to_pdf` returns an `Eikogram::Svg::Pdf`.
 
-[cols="2,2",options="header"]
-|===
-|Page|Directions that it documents
+== Cross-format conversion
 
-|link:eps-svg/[EPS and SVG]
-|`eps` to `svg`, and `svg` to `eps`
-
-|link:ps-svg/[PS and SVG]
-|`ps` to `svg`, and `svg` to `ps`
-
-|link:emf-svg/[EMF and SVG]
-|`emf` to `svg`, and `svg` to `emf`
-
-|link:eps-ps/[EPS and PS]
-|`eps` to `ps`, and `ps` to `eps`
-
-|link:eps-emf/[EPS and EMF]
-|`eps` to `emf`, and `emf` to `eps`
-
-|link:ps-emf/[PS and EMF]
-|`ps` to `emf`, and `emf` to `ps`
-|===
-
-Those six pages cover the twelve vector conversions of the link:../features/conversion/[Conversion] table.
-
-== The output format
-
-link:png/[PNG output] documents the one raster format of the gem. The page records the render profile, the explicit font contract, the enforced limits, the reference policy, the error classes, and the platform packages that carry the renderer.
-
-== The subjects that the reference does not cover
-
-The gem does not read PDF files and does not write them, so no page documents a PDF conversion. The gem does not invoke an external conversion tool, so no page documents the installation of such a tool. link:../features/external-dependencies/[External dependencies] states what the host has to provide.
+The conversion pairs between EMF, EPS, PS and SVG are not part of Eikogram::Svg
+since 0.14.0; link:../features/conversion/[Conversion] states the claricle hub
+gem that provides them. The reference pages under the former pair names
+(link:eps-svg/[EPS and SVG], link:ps-svg/[PS and SVG], link:emf-svg/[EMF and SVG],
+link:eps-ps/[EPS and PS], link:eps-emf/[EPS and EMF] and link:ps-emf/[PS and EMF])
+remain as pointers to that section.
 
 == Quick reference
 
@@ -65,63 +52,12 @@ The gem does not read PDF files and does not write them, so no page documents a 
 |===
 |Input format|Output formats
 
-|`eps`
-|`ps`, `emf`, `svg`, `png`
-
-|`ps`
-|`eps`, `emf`, `svg`, `png`
-
-|`emf`
-|`eps`, `ps`, `svg`, `png`
-
 |`svg`
-|`eps`, `ps`, `emf`, `png`
+|`png`, `pdf`
 |===
 
-=== The exit statuses
+== Next steps
 
-[cols="1,3",options="header"]
-|===
-|Status|Meaning
-
-|0
-|Success.
-
-|1
-|A usage error, or an unclassified failure.
-
-|2
-|The input format is not supported, or cannot be detected.
-
-|3
-|The output format is not supported.
-
-|4
-|The input could not be converted.
-
-|5
-|A file could not be read or written, or the platform has no PNG renderer.
-
-|7
-|The input format and the output format are the same.
-|===
-
-=== The classes
-
-[source,text]
-----
-Eikogram::Svg::Image
-├── Eikogram::Svg::Vector
-│   ├── Eikogram::Svg::Eps
-│   ├── Eikogram::Svg::Ps
-│   ├── Eikogram::Svg::Emf
-│   └── Eikogram::Svg::Svg
-├── Eikogram::Svg::Png
-└── Eikogram::Svg::Datauri
-----
-
-== See also
-
-* link:../features/[Features] states what Eikogram::Svg does with a loaded drawing.
-* link:../guides/[Guides] resolves failures.
-* link:../understanding/[Understanding] states how the gem is built.
+* link:cli/[Command-line reference]
+* link:api/[Ruby API reference]
+* link:png/[PNG output]

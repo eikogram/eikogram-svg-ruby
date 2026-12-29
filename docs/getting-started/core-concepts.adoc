@@ -10,227 +10,96 @@ This page names the objects and the methods that the rest of the documentation r
 
 == Purpose
 
-This page explains the object model of Eikogram::Svg, which is a small hierarchy of image classes, a set of factory methods that load a drawing into an instance of one of those classes, and a set of conversion methods that produce an instance of a target class. A reader who understands these three parts can predict the behaviour of every conversion.
+This page names the classes of Eikogram::Svg and states what each of them owns.
+A reader who knows these names can read the link:../reference/api/[Ruby API reference]
+and the link:../guides/error-handling/[Error handling] guide without a further
+introduction.
 
-== The class hierarchy
+== The image hierarchy
 
-Eikogram::Svg represents a drawing as an object, and the class of the object names the format of the drawing. `Eikogram::Svg::Image` is the base class, and it holds the bytes of the drawing together with the two paths that record where the bytes came from and where they were written.
-
-[source,text]
+[source]
 ----
 Eikogram::Svg::Image
-├── Eikogram::Svg::Vector
-│   ├── Eikogram::Svg::Eps
-│   ├── Eikogram::Svg::Ps
-│   ├── Eikogram::Svg::Emf
-│   └── Eikogram::Svg::Svg
-├── Eikogram::Svg::Png
-└── Eikogram::Svg::Datauri
+  ├── Eikogram::Svg::Vector
+  │   └── Eikogram::Svg::Svg
+  ├── Eikogram::Svg::Datauri
+  ├── Eikogram::Svg::Png
+  └── Eikogram::Svg::Pdf
 ----
 
-`Eikogram::Svg::Vector` is the parent of the four classes that hold a vector drawing and that convert to the other vector formats. `Eikogram::Svg::Png` holds a rendered raster image, which Eikogram::Svg writes and never reads as a conversion input. `Eikogram::Svg::Datauri` holds a drawing encoded as a data URI, and it converts to a vector class when a caller asks for the drawing itself.
+`Eikogram::Svg::Image` owns the lifecycle that every image shares: `content`,
+`initial_path`, `size`, `file_size`, `path` and `write`. `path` raises
+`Eikogram::Svg::NotWrittenToDiskError` before the first write. `write` without
+an argument writes to a temporary file on the first call and reuses that path
+on later calls.
 
-`Eikogram::Svg::Image` does not detect the format of a file and does not convert. A caller who loads a file with `Eikogram::Svg::Image.from_path` receives a plain `Eikogram::Svg::Image` that holds the bytes and has no conversion method, because format detection is a separate operation that link:../../features/format-detection/[Format detection] documents.
+`Eikogram::Svg::Vector` is the base class of vector content. It adds
+`from_datauri`, `mime`, `to_uri`, `width` and `height`. Its only concrete
+subclass in this gem is `Eikogram::Svg::Svg`.
 
-== Loading a drawing
+`Eikogram::Svg::Svg` is the SVG document model. It is built with `from_path`,
+`from_content`, `from_datauri`, `from_node` or `new`. It renders PNG with
+`to_png` and PDF with `to_pdf`, and it reports its intrinsic `width` and
+`height` from the root attributes or the `viewBox`.
 
-Each class provides factory methods, and the factory methods of a class name the source that they read.
+`Eikogram::Svg::Datauri` wraps a `data:image/svg+xml` URI. `to_vector` decodes
+it to a `Eikogram::Svg::Svg`, and `from_vector` encodes an SVG object back to a
+URI.
 
-[cols="2,3",options="header"]
-|===
-|Factory method|Source that it reads
+`Eikogram::Svg::Png` wraps binary PNG bytes: `content`, `mime`, `width`,
+`height`, `size`, `warnings` and `write`. `Eikogram::Svg::Pdf` wraps PDF bytes
+with the same lifecycle.
 
-|`from_path(path)`
-|A file on disk. The bytes are read in binary mode, and the path is recorded as the `initial_path` of the object.
+== The output stack
 
-|`from_content(content)`
-|A string that already holds the bytes of the drawing.
+`Eikogram::Svg::PngRenderer` renders SVG bytes to PNG through the `svgpng`
+dependency with explicit font collections. `Eikogram::Svg::Pdf::Renderer`
+renders SVG bytes to PDF through the `eikogram-pdf` dependency.
+`Eikogram::Svg::FontManifest` loads a YAML description of the fonts of a PNG
+pipeline, and `Eikogram::Svg::PngOptions` converts the command-line options
+into render values.
 
-|`from_datauri(uri)`
-|A base64 data URI. `Eikogram::Svg::Datauri` decodes the payload and selects the vector class from the media type of the URI.
+== The publication pipeline
 
-|`from_node(node)`
-|An XML element that either contains the drawing inline or names it in a `src` attribute. This factory exists on the four vector classes and serves the SVG mapping that link:../../reference/api/[Ruby API reference] documents.
-|===
+`Eikogram::Svg::Publish` writes the outputs of a publication target (`html`
+for SVG, `print` for PNG) and a `receipt.json` that records the SHA-256 hash
+and the conformance verdict of every output. The `eikogram-svg publish` command
+and the Asciidoctor extension
+(`Eikogram::Svg::Asciidoctor::Treeprocessor`) both call the same pipeline.
 
-`from_path` and `from_content` are declared on `Eikogram::Svg::Image`, `from_datauri` is declared on `Eikogram::Svg::Vector`, and `from_node` is declared separately on each of the four vector classes.
+== The conformance lens
 
-The following statements load the same drawing from a file, from a string and from a data URI.
+`Eikogram::Svg::Conform` is the embedded SVG conformance lens. `Eikogram::Svg.validate(bytes, profile: :base)`
+and `Eikogram::Svg.validate_file(path, profile: :base)` return an
+`Eikogram::Svg::Conform::ValidationResult` with `valid?`, `errors`, `warnings`,
+`validity_errors`, `infos`, `error_count` and `warning_count`.
+`Eikogram::Svg::Conform::Profiles` loads the profile YAML under
+`config/profiles/`. `Eikogram::Svg::Conform::Validator` takes the mode and
+fix options; `Eikogram::Svg::Conform::RemediationRunner` and
+`Eikogram::Svg::Conform::Fixer` apply the remediations of a profile.
 
-[source,ruby]
-----
-require "eikogram/svg"
+== SVG manipulation
 
-Eikogram::Svg::Eps.from_path("diagram.eps")
-Eikogram::Svg::Eps.from_content(File.read("diagram.eps"))
-Eikogram::Svg::Eps.from_path("diagram.eps").to_uri.content
-----
+`Eikogram::Svg::SvgMapping` embeds SVG files or inline SVG into an XML or HTML
+document through the `svgmap` vocabulary and rewrites internal ID references.
 
-The last statement shows the inverse direction. `to_uri` on a vector object returns a `Eikogram::Svg::Datauri` whose `content` is the data URI string, and `Eikogram::Svg::Datauri.new(uri).to_vector` returns the vector object again.
+`Eikogram::Svg::SvgTransform` declares the immutable steps of a serialized
+content transform: `disambiguate`, `suffix_classes`, `bind_namespaces` and
+`graft_into`. `Eikogram::Svg::SvgTransformPipeline` composes them into the
+three executable profiles (`graft`, `svg_cleanup`, `graft_then_svg_cleanup`).
 
-== Converting a drawing
+`Eikogram::Svg::FileMagic.detect(path)` reads the first bytes of a file and
+returns a format symbol.
 
-A conversion method takes no positional argument and returns an object of the target class. The name of the method is `to_` followed by the format, and the method for the format of the class itself is absent, because a conversion to the same format is an error rather than an identity operation.
+== What is not a concept of this gem
 
-[cols="2,3",options="header"]
-|===
-|Class|Conversion methods
-
-|`Eikogram::Svg::Eps`
-|`to_ps`, `to_emf`, `to_svg`, `to_png`
-
-|`Eikogram::Svg::Ps`
-|`to_eps`, `to_emf`, `to_svg`, `to_png`
-
-|`Eikogram::Svg::Emf`
-|`to_eps`, `to_ps`, `to_svg`, `to_png`
-
-|`Eikogram::Svg::Svg`
-|`to_eps`, `to_ps`, `to_emf`, `to_png`
-|===
-
-SVG is the pivot of the object model. The three transformers that Eikogram::Svg uses each convert between one non-SVG format and SVG, so a conversion whose source and target are both non-SVG formats passes through an SVG object in the middle. The implementation of `Eikogram::Svg::Eps#to_emf` is `to_svg.to_emf`, and the implementation of `Eikogram::Svg::Emf#to_ps` is `to_svg.to_ps`.
-
-The consequence of that design is that the conversion methods compose. A caller can hold the intermediate object, inspect it, and convert it again, and the result is the same object that the direct method returns.
-
-[source,ruby]
-----
-eps = Eikogram::Svg::Eps.from_path("diagram.eps")
-
-# The direct method and the composed method produce the same target class.
-eps.to_emf.class           # Eikogram::Svg::Emf
-eps.to_svg.to_emf.class    # Eikogram::Svg::Emf
-
-# The intermediate object is available to the caller.
-svg = eps.to_svg
-svg.content                # the SVG bytes, before the second hop
-----
-
-`to_png` is the one conversion method that takes keyword arguments, which are the render profile and the explicit font collections. link:../../reference/png/[PNG output] documents those arguments.
-
-== The lifecycle of an image object
-
-An image object holds its bytes in memory until a caller writes them. The following methods read the state of the object.
-
-[cols="2,3",options="header"]
-|===
-|Method|Value that it returns
-
-|`content`
-|The bytes of the drawing as a string.
-
-|`size`
-|The number of bytes that `content` holds.
-
-|`initial_path`
-|The path that the object was loaded from, or `nil` when the object was built from a string.
-
-|`path`
-|The path of the last write. The method raises `Eikogram::Svg::NotWrittenToDiskError` before the first write, because no file exists yet.
-
-|`file_size`
-|The number of bytes of the written file. The method raises `Eikogram::Svg::NotWrittenToDiskError` before the first write.
-
-|`write(path = nil)`
-|The object itself, after its bytes have been written. A call without an argument writes a temporary file, and a later call without an argument reuses that path.
-
-|`mime`
-|The media type of the class, such as `image/svg+xml` for `Eikogram::Svg::Svg`.
-
-|`width`, `height`
-|The intrinsic size of the drawing, which each format class reads from its own source.
-|===
-
-The distinction between `initial_path` and `path` protects the source file. The path that an object was loaded from is never used as a target of a write, so a conversion cannot overwrite its own input by accident.
-
-[source,ruby]
-----
-eps = Eikogram::Svg::Eps.from_path("images/diagram.eps")
-eps.initial_path   # "images/diagram.eps"
-
-eps.path           # raises Eikogram::Svg::NotWrittenToDiskError
-eps.write          # writes a temporary file and returns the object
-eps.path           # the path of that temporary file
-----
-
-`write` returns the object rather than the path, which is what allows a conversion, a write and a read of the resulting path to form one expression.
-
-[source,ruby]
-----
-Eikogram::Svg::Eps.from_path("diagram.eps").to_svg.write("diagram.svg").path
-----
-
-== How the size of a drawing is read
-
-Each vector class reads the intrinsic size of its drawing from the format's own declaration of that size.
-
-[cols="2,3",options="header"]
-|===
-|Class|Source of the size
-
-|`Eikogram::Svg::Eps`
-|The `%%BoundingBox` comment, whose four numbers are the lower-left and upper-right corners of the drawing.
-
-|`Eikogram::Svg::Ps`
-|The `%%BoundingBox` comment, read in the same way.
-
-|`Eikogram::Svg::Emf`
-|The bounds that the header of the metafile declares, which the `emf` model parses.
-
-|`Eikogram::Svg::Svg`
-|The `width` and `height` attributes of the root element, and the `viewBox` attribute when one of the two is absent.
-
-|`Eikogram::Svg::Png`
-|The pixel dimensions that the `image_size` gem reads from the encoded image.
-|===
-
-A class whose drawing declares no size raises `Eikogram::Svg::NotImplementedError` from `width` or `height` instead of inventing one.
-
-== How the format of a file is detected
-
-`Eikogram::Svg::FileMagic.detect(path)` takes a path and returns a format symbol, and the detection reads the first bytes of the file rather than its name. The method returns `:eps`, `:ps`, `:emf`, `:png` or `:svg`, and it returns `nil` when no supported signature matches.
-
-The command line uses that method once per conversion, and the detected symbol selects the class that loads the file. link:../../features/format-detection/[Format detection] documents the signatures and the order of the tests.
-
-== How failures are reported
-
-All errors of the gem descend from `Eikogram::Svg::Error`, which itself descends from `StandardError`. The hierarchy divides a failure into a conversion that could not be performed and a file that could not be reached.
-
-[source,text]
-----
-Eikogram::Svg::Error
-├── Eikogram::Svg::ConversionError
-│   ├── Eikogram::Svg::RenderProfileError
-│   ├── Eikogram::Svg::MalformedSvgError
-│   ├── Eikogram::Svg::FontError
-│   ├── Eikogram::Svg::ForbiddenExternalReferenceError
-│   └── Eikogram::Svg::RenderLimitError
-├── Eikogram::Svg::SystemCallError
-│   ├── Eikogram::Svg::UnsupportedPlatformError
-│   ├── Eikogram::Svg::RendererLoadError
-│   ├── Eikogram::Svg::NativeRenderError
-│   └── Eikogram::Svg::PngEncodingError
-├── Eikogram::Svg::ParsingError
-├── Eikogram::Svg::NotWrittenToDiskError
-├── Eikogram::Svg::NotImplementedError
-└── Eikogram::Svg::InvalidFormatError
-----
-
-The five subclasses of `Eikogram::Svg::ConversionError` and the four subclasses of `Eikogram::Svg::SystemCallError` belong to PNG rendering, and their division follows the division of the command line: a conversion failure exits with status 4 and a system-call failure exits with status 5. link:../../guides/error-handling/[Error handling] lists every class with its cause.
-
-== The SVG mapping
-
-Eikogram::Svg also integrates SVG drawings into an XML or HTML document, which is the operation that the Metanorma document pipeline needs. `Eikogram::Svg::SvgMapping` reads a document that contains `svgmap` elements, extracts the drawing that each element names, rewrites the internal links of that drawing to the targets that the document declares, and suffixes the element identifiers so that drawings from several documents do not collide.
-
-[source,ruby]
-----
-Eikogram::Svg::SvgMapping.from_path("document.xml").to_xml
-----
-
-That operation is a content transform on serialized XML and not a format conversion, and it does not involve the transformer gems. link:../../reference/api/[Ruby API reference] documents the mapping and the composed transform steps.
+The `Eikogram::Svg::Emf`, `Eikogram::Svg::Eps` and `Eikogram::Svg::Ps` classes
+and the `to_emf`/`to_eps`/`to_ps` conversion methods belong to versions before
+0.14.0. Cross-format conversion is provided by the
+https://github.com/claricle/claricle[claricle] hub gem.
 
 == Next steps
 
-. link:../../features/conversion/[Conversion] states which transformer performs which conversion.
-. link:../../understanding/architecture/[Architecture] states how the transformers and the typed models are composed.
-. link:../../reference/api/[Ruby API reference] documents every public class and method.
+* link:../reference/api/[Ruby API reference] documents every public class and method.
+* link:../features/conversion/[Conversion] states the supported output formats.
+* link:../guides/pipeline/[Pipeline examples] shows the publish workflow.

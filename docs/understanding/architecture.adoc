@@ -6,152 +6,110 @@ nav_order: 1
 ---
 = Architecture
 
-This page states how the object model of Eikogram::Svg is arranged around three transformer gems.
+This page states how the object model, the renderers, the publication pipeline and the conformance lens of Eikogram::Svg are arranged.
 
 == Purpose
 
-This page explains the parts of Eikogram::Svg and the boundaries between them. The gem is small, and its design decision is a single one, which is that Eikogram::Svg owns the object model and owns nothing about the bytes of a format. A reader who understands where that line falls knows where to look for any behaviour.
-
-== The design decision
-
-Eikogram::Svg answers a conversion problem that has three parts, and the gem keeps the three parts apart.
-
-The first part is the question of what a drawing is while a caller holds it. The answer is an object of a format class, which carries the bytes of the drawing, the path that the bytes came from, and the path that the bytes were written to.
-
-The second part is the question of how the bytes of one format become the bytes of another. The answer belongs to a transformer gem that owns a typed model of the format, and Eikogram::Svg delegates the whole question.
-
-The third part is the question of how a caller reaches a conversion. The answer is two interfaces, which are a Thor command and the Ruby module, and both of them call the same conversion methods.
-
-The separation matters because the second part is where the difficulty lives. PostScript, EMF and SVG share no vocabulary, so a conversion has to build the shapes that the source describes and serialize them again in the vocabulary of the target. That work needs a model of each format, and a project that owns such a model has to own the conversion as well.
+This page explains the internal arrangement of Eikogram::Svg. A reader who
+understands the arrangement can explain where an operation lives and why a
+failure carries the class and the exit status that it does.
 
 == The class hierarchy
 
-`Eikogram::Svg::Image` is the base class, and it holds the bytes of a drawing together with the two paths that record where the bytes came from and where they were written.
-
-[source,text]
+[source]
 ----
 Eikogram::Svg::Image
-├── Eikogram::Svg::Vector
-│   ├── Eikogram::Svg::Eps
-│   ├── Eikogram::Svg::Ps
-│   ├── Eikogram::Svg::Emf
-│   └── Eikogram::Svg::Svg
-├── Eikogram::Svg::Png
-└── Eikogram::Svg::Datauri
+  ├── Eikogram::Svg::Vector
+  │   ├── Eikogram::Svg::Svg
+  │   └── Eikogram::Svg::Pdf
+  ├── Eikogram::Svg::Png
+  └── Eikogram::Svg::Datauri
 ----
 
-`Eikogram::Svg::Vector` is the parent of the four classes that hold a vector drawing. It declares `from_datauri`, the media type of the class, and the `width` and `height` that raise `Eikogram::Svg::NotImplementedError` until a subclass reads a real size.
+`Image` owns the shared file lifecycle. `Vector` adds the vector properties
+(`mime`, `width`, `height`, `to_uri`, `from_datauri`). `Svg` is the SVG document
+model and the source of every render. `Png` and `Pdf` are the output wrappers.
+`Datauri` wraps an SVG data URI.
 
-`Eikogram::Svg::Png` holds a rendered raster image and is not a vector class, because a raster image has no shapes that a vector conversion could rebuild. The class can embed its bytes in an SVG document and in an EMF document, and it is never an input of a conversion.
+The other public modules and classes of `Eikogram::Svg` are:
 
-`Eikogram::Svg::Datauri` holds a drawing encoded as a data URI and converts to a vector class when a caller asks for the drawing itself. The class selects the vector class from the media type of the URI, which is the only place in the gem where a media type decides a class.
-
-== What each part owns
-
-The following table states the ownership of each concern, and each concern has exactly one owner.
-
-[cols="2,3",options="header"]
+[cols="1,3",options="header"]
 |===
-|Part|Concern that it owns
+|Class or module|What it owns
 
-|`Eikogram::Svg::Image`
-|The bytes of a drawing, the temporary file of a write without an argument, and the two paths of the lifecycle.
+|`FileMagic`
+|The byte signatures and the format symbol detection.
 
-|`Eikogram::Svg::Vector` and the four subclasses
-|The conversion methods, the media type, the intrinsic size, and the `from_node` factory.
+|`SvgMapping`
+|Embedding SVG in XML or HTML through the `svgmap` vocabulary and ID rewriting.
 
-|`Eikogram::Svg::FileMagic`
-|The detection of a format from the first bytes of a file.
+|`SvgTransform`, `SvgTransformPipeline`
+|The immutable steps of a serialized content transform and the three executable sequences.
 
-|`Eikogram::Svg::Datauri`
-|The encoding and the decoding of a data URI.
+|`Publish`
+|The publication pipeline and the `receipt.json` receipt.
 
-|`Eikogram::Svg::CLI`
-|The options of the command line, the detection of the input format, the refusal of the unsupported conversions, and the mapping of an error to an exit status.
+|`Conform`
+|The embedded SVG conformance lens: profiles, validation, diagnostics and remediation.
 
-|`Eikogram::Svg::PngRenderer` and `Eikogram::Svg::PngOptions`
-|The boundary to the `svgpng` renderer, and the conversion of the command-line options into the values that the renderer accepts.
+|`PngRenderer`, `Pdf::Renderer`, `FontManifest`, `PngOptions`
+|The output stacks and the option and font handling around them.
 
-|`Eikogram::Svg::SvgInputPolicy`
-|The inspection of raw SVG bytes before any parser can discard a DTD or expand an entity.
+|`Runtime`, `RuntimeSteps`, `Native`
+|The dispatch of a transform pipeline to the Ruby lane or the compiled engine.
 
-|`Eikogram::Svg::SvgMapping` and `Eikogram::Svg::SvgDocument`
-|The integration of a drawing into an XML document, which includes the rewriting of internal links and the suffixing of identifiers.
-
-|`Eikogram::Svg::SvgTransform` and `Eikogram::Svg::SvgTransformPipeline`
-|The immutable and named steps of a serialized content transform, and the sequences of those steps that may execute.
-
-|`Eikogram::Svg::Runtime`, `Eikogram::Svg::RuntimeSteps` and `Eikogram::Svg::Native`
-|The dispatch of a transform pipeline to the Ruby lane or to the compiled engine, and the loading of that engine.
+|`Configuration`, `Context`
+|Process configuration and the per-Ractor UI logger.
 |===
-
-No class in the table owns the bytes of a format. The conversion methods of the four vector classes are one line each, and each line either calls a transformer or chains two conversions through SVG.
 
 == The lifecycle of an image object
 
-An image object is created by a factory method, holds its bytes in memory, and becomes a file only when a caller writes it. The object records two paths for that reason.
-
-`initial_path` is the path that the object was loaded from, and it exists so that a conversion cannot overwrite its own input. The write methods never use it as a target.
-
-`path` is the path of the last write, and it raises `Eikogram::Svg::NotWrittenToDiskError` before the first write. The exception states a fact about the object rather than a failure of the file system, because an object that has never been written has no file.
-
 [source,ruby]
 ----
-eps = Eikogram::Svg::Eps.from_path("images/diagram.eps")
-eps.initial_path   # "images/diagram.eps"
-
-eps.path                    # raises Eikogram::Svg::NotWrittenToDiskError
-eps.write                   # writes a temporary file, returns the object
-eps.path                    # the path of that temporary file
+svg = Eikogram::Svg::Svg.from_path("images/diagram.svg")
+svg.initial_path   # "images/diagram.svg"
+svg.path           # raises Eikogram::Svg::NotWrittenToDiskError
+svg.write          # writes a temporary file, returns the object
+svg.path           # the path of that temporary file
+svg.write("diagram.svg").path  # writes an explicit path
 ----
 
-`write` returns the object rather than the path, which is what allows a conversion, a write and a read of the resulting path to form one expression.
-
-[source,ruby]
-----
-Eikogram::Svg::Eps.from_path("diagram.eps").to_svg.write("diagram.svg").path
-----
-
-A call to `write` without an argument writes into a fresh temporary directory, and a later call without an argument writes to the same path again instead of creating a second file.
+The same lifecycle applies to `Png`, `Pdf` and `Datauri`. `file_size` and `path`
+raise `NotWrittenToDiskError` before the first write. A subsequent
+no-argument `write` reuses the path of the first write.
 
 == How a failure travels to a status
 
-The command line maps an error class to an exit status through one table, and the table has three entries.
+An error of `Eikogram::Svg::ConversionError` or `Eikogram::Svg::ParsingError`
+exits with status 4. An error of `Eikogram::Svg::SystemCallError` exits with
+status 5. Any other library error is reported as a message with status 1.
+The command line never prints a stack trace. link:../guides/error-handling/[Error handling]
+lists the complete hierarchy and status table.
 
-[cols="2,2",options="header"]
-|===
-|Error class|Exit status
+== The publication pipeline
 
-|`Eikogram::Svg::ConversionError` and its subclasses, and `Eikogram::Svg::ParsingError`
-|4
+`Eikogram::Svg::Publish` resolves the targets (`html` → SVG, `print` → PNG),
+writes each output, computes its SHA-256 hash and validates it: SVG through
+the embedded conformance lens under the `base` profile, PNG through the
+optional `eikopixel-png` gem under the `strict` profile. The receipt is written
+last; a conversion error deletes any earlier receipt before raising.
 
-|`Eikogram::Svg::SystemCallError` and its subclasses
-|5
+== The conformance lens
 
-|Any other `Eikogram::Svg::Error`, and any error that the table does not name
-|1
-|===
-
-A file that cannot be read and a path that cannot be written are Ruby system call errors rather than errors of the gem, and the command line reports those with status 5 as well. A failure of a transformer is an error of the transformer's own class, and the command line matches the base class of that family so that the failure is reported with the file name instead of a stack trace.
-
-The command line loads the two vector transformers only on that failure path, because each of them takes seconds to load and a successful conversion has already loaded the one that it needed. The `--version` and `--help` options therefore answer without loading a transformer at all.
-
-== Where the extension points are
-
-A new conversion pair is added in a transformer and not in Eikogram::Svg, because Eikogram::Svg owns no format bytes. The change in Eikogram::Svg is a conversion method of one line, a fixture with a committed reference file, and an entry in the conversion table of the command line. The specification suite compares that table with the public conversion methods of the format classes, so a method without a table entry fails the suite.
-
-A new serialized content transform is added as a named step. `Eikogram::Svg::SvgTransform` declares a factory for each step, `Eikogram::Svg::SvgTransformPipeline` declares the sequences that may execute, and `Eikogram::Svg::RuntimeSteps` declares the canonical step spec that both lanes interpret. A new step is one entry in each of those places and no dispatch edit.
+`Eikogram::Svg::Conform` is the former standalone `eikogram-svg-conform` gem,
+folded into `eikogram-svg`. `Eikogram::Svg.validate` and
+`Eikogram::Svg.validate_file` delegate to `Conform.validate` and
+`Conform.validate_file`. Profiles are YAML declarations under `config/profiles/`
+and are cached per Ractor. Validation streams through a SAX parser; remediation
+runs on a DOM. Diagnostics render through the `lens_core` gem.
 
 == What this architecture excludes
 
-The gem does not wrap an external conversion tool. An earlier architecture of Eikogram::Svg wrapped a desktop vector editor and a PostScript interpreter behind singleton classes, and that architecture is no longer present. The current source contains no reference to either program, no singleton that discovers an executable, and no environment variable that names a path to one.
-
-The gem does not read PDF files and does not write them. The gem does not rasterize a drawing in order to convert it, and the only rasterization in the gem is the PNG output.
-
-link:../transformers/[Transformer Architecture] states how the transformers are built and how each of them establishes its compatibility.
+Cross-format conversion between EMF, EPS, PS and SVG is not part of this gem.
+The conversion layer was removed in 0.14.0 and lives in the
+https://github.com/claricle/claricle[claricle] hub gem.
 
 == Next steps
 
-* link:../transformers/[Transformer Architecture] states the arrangement of the three transformer gems.
-* link:../../reference/api/[Ruby API reference] documents every public class and method.
-* link:../../reference/cli/[Command-line reference] documents the options and the exit statuses.
+* link:transformers/[Rendering architecture] states how the renderers and the lens are composed.
+* link:../reference/api/[Ruby API reference] documents every public class and method.

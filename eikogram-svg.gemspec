@@ -8,15 +8,17 @@ Gem::Specification.new do |spec|
   spec.authors       = ["Ribose Inc."]
   spec.email         = ["open.source@ribose.com"]
 
-  spec.summary       = "SVG model, manipulation and PNG/PDF conversion."
+  spec.summary       = "SVG model, manipulation, conformance and PNG/PDF output."
   spec.description   = <<~DESCRIPTION
-    Eikogram::Svg is the SVG model and manipulation library: parse, serialize
-    and transform SVG documents, and render them to PNG via svgpng prebuilt
-    native packages on arm64-darwin, x86_64-darwin, x86_64-linux,
-    aarch64-linux, x86_64-linux-musl, aarch64-linux-musl and x64-mingw-ucrt
-    (or to PDF via eikogram-pdf). Its portable shell package preserves
-    installation elsewhere and reports unsupported PNG output. Cross-format
-    conversions (EMF/EPS/PS) live in the claricle hub gem.
+    Eikogram::Svg is the SVG model and manipulation library for Ruby: parse,
+    serialize and transform SVG documents, publish figures with a conformance
+    receipt, validate SVG against configurable conformance profiles
+    (Eikogram::Svg::Conform, Eikogram::Svg.validate), and render SVG to PNG
+    via svgpng prebuilt native packages on arm64-darwin, x86_64-darwin,
+    x86_64-linux, aarch64-linux, x86_64-linux-musl, aarch64-linux-musl and
+    x64-mingw-ucrt (or to PDF via eikogram-pdf). Its portable shell package
+    preserves installation elsewhere and reports unsupported PNG output.
+    Cross-format conversions (EMF/EPS/PS) live in the claricle hub gem.
   DESCRIPTION
 
   spec.homepage = "https://github.com/eikogram/eikogram-svg-ruby"

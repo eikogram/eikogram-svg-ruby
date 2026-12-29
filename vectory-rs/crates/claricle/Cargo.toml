@@ -4,10 +4,17 @@ version = "0.4.2"
 edition = "2021"
 license = "BSD-2-Clause"
 repository = "https://github.com/eikogram/eikogram-svg-ruby"
-description = "The claricle hub: one conversion entry point over the format models and the eikogram super-model"
+description = "The claricle hub: conversion and conformance entry points over the format models and the eikogram super-model"
 readme = "README.md"
 
 [dependencies]
+# The diagnostics-v1 conformance report model (claricle/claricle#172).
+lens-core = { path = "../lens-core", version = "0.1.0" }
+# The standalone Rust conformance lenses: the PDF (PDF/A-4, PDF/UA-2,
+# WTPDF 1.0) and CGM (WebCGM 2.1) lenses, consumed from their format
+# repositories by git rev until published, and composed by claricle::conform.
+eikogram-pdf-conform = { git = "https://github.com/eikogram/eikogram-pdf", rev = "6e6961f01095f46392ca528a393b06f00cb37929", version = "0.1.0" }
+eikogram-cgm-conform = { git = "https://github.com/eikogram/eikogram-cgm", rev = "d970127665cfdbd876e065d570e6b93e5205c163", version = "0.1.0" }
 eikogram = { version = "0.1.2", features = ["raster"] }
 eikogram-svg = { version = "0.2.2" }
 # Vector format models with an eikogram drawing projection (crates.io).

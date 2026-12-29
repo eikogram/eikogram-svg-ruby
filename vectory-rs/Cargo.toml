@@ -45,3 +45,10 @@ members = [
 # eikogram and eikogram-svg are consumed from crates.io (published from
 # eikogram-rs / eikogram-svg-rs); the registry unifies one eikogram::Drawing
 # through all the format models (eikogram-emf declares eikogram ^0.1.0).
+
+# The standalone Rust conformance lenses return lens_core::Report from the
+# diagnostics-v1 model. They pin lens-core by git rev until it is published;
+# this workspace patch resolves that git dependency to the workspace member
+# so the hub and the lenses share one lens_core::Report type.
+[patch."https://github.com/eikogram/eikogram-svg-ruby"]
+lens-core = { path = "crates/lens-core" }

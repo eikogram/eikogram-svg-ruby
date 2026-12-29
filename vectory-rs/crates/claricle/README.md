@@ -13,6 +13,31 @@ raster formats, and the Eikomatrix Matrix Symbol Model (`eikomatrix`) for the
 QR lane — and returns the converted bytes plus a `LossReport` (faithful or
 loud).
 
+## Conformance
+
+`claricle::conform` composes the standalone Rust conformance lenses and
+returns the diagnostics-v1 `lens_core::Report` (claricle/claricle#172):
+
+```rust
+let report = claricle::conform(input, Format::Pdf, Some("pdfa4"))?;
+assert_eq!(report.profile.id, "pdf-a-4");
+for diagnostic in report.diagnostics() {
+    println!("{} {}: {}", diagnostic.severity, diagnostic.requirement_id, diagnostic.message);
+}
+```
+
+| format | Rust lens | profiles (default) |
+|---|---|---|
+| `pdf` | `eikogram-pdf-conform` | `pdfa4`, `pdfua2`, `wtpdf` (`structural`) |
+| `cgm` | `eikogram-cgm-conform` | `webcgm21` (`webcgm21`) |
+
+`profile: None` runs the lens's default profile. A format with no Rust
+conformance lens (SVG, EMF, PostScript, PNG, DIB, QR) answers
+`Error::NoConformLens` — never a fake pass; an undefined profile answers
+`Error::UnknownProfile`, and unparseable bytes `Error::Decode`. The report
+is the same diagnostics-v1 model the Ruby lens gems return
+(`claricle/lens_core`).
+
 ## Format coverage
 
 | from \ to | `svg` | `emf` | `cgm` | `pdf` | `ps` | `png` | `dib` | `qr` |

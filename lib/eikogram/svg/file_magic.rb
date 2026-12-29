@@ -41,6 +41,8 @@ module Eikogram
 
         return :png if beginning.start_with?(PNG_MAGIC)
 
+        return :cgm if cgm?(beginning)
+
         :svg if contain_svg_tag?
       end
 
@@ -49,6 +51,18 @@ module Eikogram
       # File.read returns nil, not "", for an empty file.
       def header
         File.read(@path, 100, mode: "rb") || "".b
+      end
+
+      def cgm?(beginning)
+        return true if beginning.match?(/\A\s*(?:%[^%]*%\s*)*BEGMF\b/i)
+
+        # Binary BEGIN METAFILE has class 0, id 1 and five length bits.
+        # Confirm METAFILE VERSION after the variable-length name, including
+        # long-form partitions, before accepting such a short signature.
+        return false unless beginning.match?(/\A\x00[\x20-\x3f]/)
+
+        require "eikogram-cgm"
+        Eikogram::Cgm.parse(File.binread(@path, 4096)).elements[1]&.name == "METAFILE VERSION"
       end
 
       def to_bytes(str)

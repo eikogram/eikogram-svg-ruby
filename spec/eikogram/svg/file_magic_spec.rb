@@ -28,6 +28,15 @@ RSpec.describe Eikogram::Svg::FileMagic do
       end
     end
 
+    it "detects clear-text CGM after a long comment and leading whitespace" do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "drawing.bin")
+        prefix = (" " * 120) + "%#{'comment ' * 40}%\n"
+        File.binwrite(path, prefix + File.binread("spec/examples/line.cgm"))
+        expect(described_class.detect(path)).to eq(:cgm)
+      end
+    end
+
     # The prefix is sniffed in binary: a text-mode read would answer nothing
     # past the Ctrl-Z byte on Windows, and so miss the tag that follows it.
     it "detects the svg tag after a Ctrl-Z byte" do

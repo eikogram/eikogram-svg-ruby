@@ -1,0 +1,12 @@
+= PDF projection adapters
+
+These files come from
+https://github.com/eikogram/eikogram-pdf-ruby/tree/9dbcc363ecf60e210324c7b24e143470f38129d1[upstream revision 9dbcc36]
+under the included BSD 2-Clause license. They contain only the projection
+module and its adapters from `lib/eikogram/pdf/projection*` and
+`lib/pdfrb/projection/`. Their autoload paths resolve relative to the
+files here to keep this directory off the Ruby load path.
+
+The published 0.8.16 gem predates the adapters. Remove this directory and
+the conditional require in `lib/eikogram/svg/pdf.rb` when the minimum
+`eikogram-pdf` version ships all three projections.

@@ -5,11 +5,6 @@ source "https://rubygems.org"
 # Specify your gem's dependencies in eikogram-svg.gemspec
 gemspec
 
-# The projection adapters landed after the 0.8.16 release. Pin their source
-# until the first eikogram-pdf release that includes all three adapters.
-gem "eikogram-pdf", git: "https://github.com/eikogram/eikogram-pdf-ruby.git",
-                    ref: "9dbcc363ecf60e210324c7b24e143470f38129d1"
-
 gem "asciidoctor", "~> 2.0", group: :development
 gem "canon", "~> 0.1.7"
 gem "connection_pool", "~> 2.0"

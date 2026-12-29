@@ -2,6 +2,8 @@
 
 require "spec_helper"
 require "eikogram/pdf"
+require "fileutils"
+require "open3"
 
 RSpec.describe Eikogram::Svg::Pdf do
   {
@@ -30,10 +32,27 @@ RSpec.describe Eikogram::Svg::Pdf do
     expect(pdf.losses.map(&:construct)).to include("def")
   end
 
-  it "explains how to install the projections when the PDF gem lacks them" do
-    hide_const("Eikogram::Pdf::Projection")
-    expect { Eikogram::Svg::Cgm.from_path("spec/examples/line.cgm").to_pdf }
-      .to raise_error(Eikogram::Svg::ConversionError, /eikogram-pdf Gemfile entry/)
+  it "projects all four non-SVG inputs using only the files shipped in the gem" do
+    spec = Gem::Specification.load("eikogram-svg.gemspec")
+    Dir.mktmpdir do |dir|
+      spec.files.grep(%r{\A(?:lib|vendor)/}).each do |file|
+        target = File.join(dir, file)
+        FileUtils.mkdir_p(File.dirname(target))
+        FileUtils.cp(file, target)
+      end
+      output, status = Open3.capture2e(RbConfig.ruby, "-I#{dir}/lib", "-e", <<~RUBY)
+        $LOAD_PATH.delete(File.expand_path("lib"))
+        require "eikogram/svg"
+        require "eikogram/pdf"
+        %w[eps2emf/ref.emf eps2svg/img.eps svg2ps/ref.ps line.cgm].each do |fixture|
+          path = File.join("spec/examples", fixture)
+          type = Eikogram::Svg::FileMagic.detect(path)
+          input = Eikogram::Svg.const_get(type.capitalize).from_path(path)
+          abort fixture unless Eikogram::Pdf::Lens.validate(input.to_pdf.content).valid
+        end
+      RUBY
+      expect(status).to be_success, output
+    end
   end
 
   it "detects and projects a binary CGM just like its clear-text source" do

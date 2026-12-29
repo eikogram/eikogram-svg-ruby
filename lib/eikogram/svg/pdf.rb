@@ -11,8 +11,8 @@ module Eikogram
 
       def self.from_projection(adapter, model)
         unless defined?(Eikogram::Pdf::Projection)
-          raise ConversionError, "This eikogram-pdf build lacks PDF projections. " \
-                                 "Use the eikogram-pdf Gemfile entry in the README."
+          # The upstream adapters postdate the published 0.8.16 gem.
+          require_relative "../../../vendor/eikogram-pdf/lib/eikogram/pdf/projection"
         end
 
         projection = Eikogram::Pdf::Projection.const_get(adapter, false).new(model)

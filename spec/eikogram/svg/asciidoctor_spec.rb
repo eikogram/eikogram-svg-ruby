@@ -39,9 +39,9 @@ RSpec.describe Eikogram::Svg::Asciidoctor do
     expect(html).to include("src=\"#{block.attr('target')}\"")
     expect(File.expand_path(block.attr("target"), directory)).to eq(output.fetch("path"))
     expect(output.fetch("format")).to eq("svg")
-    verdict = SvgConform.validate_file(output.fetch("path"), profile: :base)
+    verdict = Eikogram::Svg.validate_file(output.fetch("path"), profile: :base)
     expect(output.fetch("conformance")).to include(
-      "status" => verdict.valid? ? "pass" : "fail", "profile" => "base", "validator_version" => SvgConform::VERSION,
+      "status" => verdict.valid? ? "pass" : "fail", "profile" => "base", "validator_version" => Eikogram::Svg::Conform::VERSION,
     )
     expect(File).to exist(output.fetch("path"))
     expect(block.attr("alt")).to eq("Vector figure")
@@ -70,7 +70,7 @@ RSpec.describe Eikogram::Svg::Asciidoctor do
       block = document.find_by(context: :image).first
 
       output = receipt(block).fetch("outputs").first
-      verdict = SvgConform.validate_file(output.fetch("path"), profile: :base)
+      verdict = Eikogram::Svg.validate_file(output.fetch("path"), profile: :base)
       expect(output.dig("conformance", "status")).to eq(verdict.valid? ? "pass" : "fail")
       expect(document.convert).to include("src=\"images/#{block.attr('target')}\"")
       expect(File).to exist(File.join(directory, "images", block.attr("target")))

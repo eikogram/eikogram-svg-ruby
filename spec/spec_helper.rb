@@ -3,6 +3,7 @@
 require "tmpdir"
 
 require "eikogram/svg"
+require "eikogram/svg/conform"
 require "rspec/matchers"
 require "canon"
 
@@ -24,5 +25,22 @@ RSpec.configure do |config|
 
   config.expect_with :rspec do |c|
     c.syntax = :expect
+  end
+
+  # The embedded conformance lens caches compiled profiles, requirement
+  # configuration and per-Ractor profiles; clear them between examples so
+  # one example cannot leak state into the next.
+  config.before do
+    if defined?(Eikogram::Svg::Conform::Requirements::AllowedElementsRequirement)
+      Eikogram::Svg::Conform::Requirements::AllowedElementsRequirement.configuration_validation_cache.clear
+    end
+
+    if defined?(Eikogram::Svg::Conform::ProfileCompiler)
+      Eikogram::Svg::Conform::ProfileCompiler.compile_cache.clear
+    end
+
+    if defined?(Eikogram::Svg::Conform::Profiles)
+      Eikogram::Svg::Conform::Profiles.clear_cache!
+    end
   end
 end

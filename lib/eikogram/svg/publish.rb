@@ -62,7 +62,6 @@ module Eikogram
       end
 
       def load_validators(formats)
-        load_validator("svg_conform") if formats.include?(:svg)
         load_validator("eikopixel-png") if formats.include?(:png)
       end
 
@@ -96,8 +95,8 @@ module Eikogram
       def check(format, path)
         case format
         when :svg
-          result = SvgConform.validate_file(path, profile: SVG_PROFILE)
-          verdict(SVG_PROFILE, SvgConform::VERSION, result)
+          result = Eikogram::Svg.validate_file(path, profile: SVG_PROFILE)
+          verdict(SVG_PROFILE, Conform::VERSION, result)
         when :png
           result = Eikopixel::Png::Services::ValidationOrchestrator.validate_file(path, profile: PNG_PROFILE)
           verdict(PNG_PROFILE, Eikopixel::Png::VERSION, result)

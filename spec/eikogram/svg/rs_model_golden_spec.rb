@@ -15,7 +15,11 @@ RSpec.describe "vectory-rs golden corpus parity" do
   golden_root = File.join(repo_root, "vectory-rs", "testdata", "golden")
 
   goldens = Dir.glob(File.join(golden_root, "**", "*.svg")).sort
+  # The embedded SVG conformance lens carries its own fixture corpus under
+  # spec/fixtures/conform; the vectory-rs golden corpus covers this gem's
+  # model fixtures only.
   corpus = Dir.glob(File.join(repo_root, "spec", "**", "*.svg")).sort
+    .reject { |path| path.include?("/spec/fixtures/conform/") }
 
   it "has goldens for every parseable corpus file" do
     expect(goldens.size).to eq(52)

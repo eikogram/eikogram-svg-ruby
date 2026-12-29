@@ -61,7 +61,7 @@ RSpec.describe Eikogram::Svg::Publish do
     receipt = described_class.call(input, targets: [:html], out_dir: out_dir)
     expect(receipt["outputs"].size).to eq(1)
     expect(receipt.dig("outputs", 0, "conformance")).to eq(
-      "profile" => "base", "validator_version" => SvgConform::VERSION,
+      "profile" => "base", "validator_version" => Eikogram::Svg::Conform::VERSION,
       "status" => "pass", "findings_count" => 0
     )
   end
@@ -107,14 +107,14 @@ RSpec.describe Eikogram::Svg::Publish do
     end
   end
 
-  { html: "svg_conform", print: "eikopixel-png" }.each do |target, name|
-    it "names the missing #{name} gem before emitting files" do
-      svg.write(input)
-      allow(Kernel).to receive(:require).and_call_original
-      allow(Kernel).to receive(:require).with(name).and_raise(LoadError)
-      expect { described_class.call(input, targets: [target], out_dir: out_dir) }
-        .to raise_error(Eikogram::Svg::ConformanceUnavailable, /#{name}/)
-      expect(File.exist?(out_dir)).to be(false)
-    end
+  # SVG conformance is embedded in this gem; only the PNG validator is an
+  # optional gem, so only the print target can fail to load its validator.
+  it "names the missing eikopixel-png gem before emitting files" do
+    svg.write(input)
+    allow(Kernel).to receive(:require).and_call_original
+    allow(Kernel).to receive(:require).with("eikopixel-png").and_raise(LoadError)
+    expect { described_class.call(input, targets: [:print], out_dir: out_dir) }
+      .to raise_error(Eikogram::Svg::ConformanceUnavailable, /eikopixel-png/)
+    expect(File.exist?(out_dir)).to be(false)
   end
 end

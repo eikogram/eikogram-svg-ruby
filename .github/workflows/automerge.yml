@@ -20,6 +20,14 @@ on:
     types:
       - completed
   status: {}
+
+# PR-event runs are superseded on every push (synchronize); the check_suite/status
+# runs that actually merge are never cancelled (they fire continuously and only
+# the pull_request event should cancel in-progress runs).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   automerge:
     runs-on: ubuntu-latest

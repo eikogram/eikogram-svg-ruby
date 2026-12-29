@@ -517,6 +517,49 @@ fn postscript_pdf_reads_binary_currentfile_data() {
 }
 
 #[test]
+fn postscript_pdf_reads_all_rows_of_a_binary_image_procedure() {
+    check_inline_data(
+        b"2 3 8 [2 0 0 3 0 0] {currentfile 2 string readstring pop} image\nAB\xffC}D\n",
+    );
+    // Each 9-bit row is padded to two bytes, even when read one byte at a time.
+    check_inline_data(b"9 2 1 [9 0 0 2 0 0] {currentfile 1 string readstring pop} image\nABC}\n");
+}
+
+#[test]
+fn postscript_pdf_resumes_immediately_after_the_last_image_read() {
+    // Three one-byte rows require two full two-byte reads. The fourth byte
+    // belongs to the last read, but a fifth byte is already program text.
+    let source = b"1 3 8 matrix {currentfile 2 string readstring pop} image\nABC}";
+    check_inline_data(source);
+    let mut invalid = source.to_vec();
+    invalid.extend_from_slice(b"} showpage\n");
+    assert!(matches!(
+        convert(&invalid, Format::Ps, Format::Pdf),
+        Err(Error::Decode {
+            format: Format::Ps,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn postscript_pdf_rejects_invalid_binary_image_read_sizes() {
+    for source in [
+        "2 2 8 [2 0 0 2 0 0] {currentfile 2 string readstring pop} image\nABC",
+        "1 2 8 [1 0 0 2 0 0] {currentfile 0 string readstring pop} image\nAB",
+        "4294967296 4294967296 8 [1 0 0 1 0 0] {currentfile 1 string readstring pop} image\nA",
+    ] {
+        assert!(matches!(
+            convert(source.as_bytes(), Format::Ps, Format::Pdf),
+            Err(Error::Decode {
+                format: Format::Ps,
+                ..
+            })
+        ));
+    }
+}
+
+#[test]
 fn postscript_pdf_does_not_read_from_comments_strings_or_deferred_procedures() {
     for prefix in [
         "% currentfile 1 string readstring",

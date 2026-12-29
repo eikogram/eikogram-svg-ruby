@@ -69,6 +69,7 @@ impl Input {
             outer_filter.get_or_insert(name.value.as_slice());
             operands = rest;
         }
+        let mut image_args = None;
         if let [body @ .., pop, close, image] = operands {
             if file > 0
                 && tokens[file - 1].kind == TokenKind::ProcOpen
@@ -76,6 +77,7 @@ impl Input {
                 && close.kind == TokenKind::ProcClose
                 && operator(image, b"image")
             {
+                image_args = Some(&tokens[..file - 1]);
                 operands = body;
             }
         }
@@ -85,7 +87,7 @@ impl Input {
             {
                 match outer_filter {
                     Some(name) => filtered_length(name, data),
-                    None => binary_length(count, data),
+                    None => binary_length(count, image_args, data),
                 }
             }
             [image]
@@ -116,14 +118,55 @@ fn operator(token: &Token, name: &[u8]) -> bool {
     token.kind == TokenKind::Operator && token.value == name
 }
 
-fn binary_length(count: &Token, data: &[u8]) -> Result<usize, Error> {
+fn size(token: &Token) -> Result<usize, Error> {
+    std::str::from_utf8(&token.value)
+        .ok()
+        .and_then(|number| number.parse::<usize>().ok())
+        .ok_or_else(|| decode("invalid currentfile read size"))
+}
+
+// The positional image operands are width, height, bits per sample,
+// image matrix and source procedure. Only literal dimensions are knowable.
+fn image_dimensions(args: &[Token]) -> Option<[&Token; 3]> {
+    let (matrix, preceding) = args.split_last()?;
+    let dimensions = if matrix.kind == TokenKind::ArrayClose {
+        let open = preceding
+            .iter()
+            .rposition(|t| t.kind == TokenKind::ArrayOpen)?;
+        &preceding[..open]
+    } else {
+        preceding
+    };
+    let [.., width, height, bits] = dimensions else {
+        return None;
+    };
+    let values = [width, height, bits];
+    values
+        .iter()
+        .all(|t| t.kind == TokenKind::Number)
+        .then_some(values)
+}
+
+fn binary_length(count: &Token, image_args: Option<&[Token]>, data: &[u8]) -> Result<usize, Error> {
     if count.kind != TokenKind::Number {
         return Ok(0);
     }
-    let length = std::str::from_utf8(&count.value)
-        .ok()
-        .and_then(|number| number.parse::<usize>().ok())
-        .ok_or_else(|| decode("invalid currentfile string length"))?;
+    let chunk = size(count)?;
+    let length = if let Some([width, height, bits]) = image_args.and_then(image_dimensions) {
+        if chunk == 0 {
+            return Err(decode("empty currentfile image buffer"));
+        }
+        // Each row starts on a byte boundary. The image invokes its source
+        // until it has enough samples, consuming a full buffer on every call.
+        let height = size(height)?;
+        size(width)?
+            .checked_mul(size(bits)?)
+            .and_then(|row_bits| row_bits.div_ceil(8).checked_mul(height))
+            .and_then(|bytes| bytes.div_ceil(chunk).checked_mul(chunk))
+            .ok_or_else(|| decode("currentfile image size overflow"))?
+    } else {
+        chunk
+    };
     if length > data.len() {
         return Err(decode("truncated currentfile string"));
     }

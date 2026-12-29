@@ -116,6 +116,8 @@ use std::fmt;
 use eikomatrix_qr::QrMatrix;
 use eikopixel::{FromSurface, ToSurface};
 
+mod postscript;
+
 pub use eikogram::{Drawing, FromDrawing, LossEntry, LossReport, ToDrawing};
 pub use eikogram_svg::eikogram::SvgSource;
 pub use eikogram_svg::{Document as SvgDocument, Error as SvgError, Profile as SvgProfile};
@@ -358,12 +360,17 @@ fn eps_program(bytes: &[u8]) -> Result<&[u8], Error> {
         .ok_or_else(invalid_header)
 }
 
-/// Legacy EPS comments may contain arbitrary bytes. Keep program text
-/// strict, including percent signs inside escaped or nested literal strings.
+/// Legacy EPS comments and inline file reads may contain arbitrary bytes.
+/// Keep the program itself strict, including percent signs in literal strings.
 fn postscript_source(bytes: &[u8]) -> Result<Cow<'_, str>, Error> {
     let bytes = eps_program(bytes)?;
-    if !bytes.contains(&b'\r') {
+    let mut input = postscript::Input::default();
+    let has_file = bytes
+        .windows(b"currentfile".len())
+        .any(|word| word == b"currentfile");
+    if !has_file && !bytes.contains(&b'\r') {
         if let Ok(source) = std::str::from_utf8(bytes) {
+            input.finish(source)?;
             return Ok(Cow::Borrowed(source));
         }
     }
@@ -371,18 +378,21 @@ fn postscript_source(bytes: &[u8]) -> Result<Cow<'_, str>, Error> {
     let mut depth = 0;
     let mut escaped = false;
     let mut comment = false;
-    for (index, byte) in source.iter_mut().enumerate() {
-        match *byte {
+    let mut start = 0;
+    let mut index = 0;
+    while index < source.len() {
+        let byte = source[index];
+        match byte {
             b'\r' | b'\n' if comment => {
                 // The PostScript lexer scans comments up to LF only.
-                if *byte == b'\r' && bytes.get(index + 1) != Some(&b'\n') {
-                    *byte = b'\n';
+                if byte == b'\r' && bytes.get(index + 1) != Some(&b'\n') {
+                    source[index] = b'\n';
                 }
                 comment = false;
             }
             _ if comment => {
                 if !byte.is_ascii() {
-                    *byte = b'?';
+                    source[index] = b'?';
                 }
             }
             _ if escaped => escaped = false,
@@ -390,15 +400,32 @@ fn postscript_source(bytes: &[u8]) -> Result<Cow<'_, str>, Error> {
             b'(' => depth += 1,
             b')' if depth > 0 => depth -= 1,
             b'%' if depth == 0 => comment = true,
+            _ if has_file && depth == 0 && byte.is_ascii_whitespace() => {
+                let program = &source[start..index];
+                if postscript::may_read(program) {
+                    let mut data = index + 1;
+                    if byte == b'\r' && bytes.get(data) == Some(&b'\n') {
+                        data += 1;
+                    }
+                    let len = input.read_length(program, &bytes[data..])?;
+                    // Keep unsupported operators for the loss report but
+                    // exclude the bytes they consume from the program.
+                    start = data + len;
+                    source[data..start].fill(b' ');
+                    index = start;
+                    continue;
+                }
+            }
             _ => {}
         }
+        index += 1;
     }
-    String::from_utf8(source)
-        .map(Cow::Owned)
-        .map_err(|error| Error::Decode {
-            format: Format::Ps,
-            detail: format!("input is not UTF-8: {error}"),
-        })
+    let source = String::from_utf8(source).map_err(|error| Error::Decode {
+        format: Format::Ps,
+        detail: format!("input is not UTF-8: {error}"),
+    })?;
+    input.finish(&source[start..])?;
+    Ok(Cow::Owned(source))
 }
 
 /// Decodes `bytes` as `format` and projects it into an Eikogram Drawing

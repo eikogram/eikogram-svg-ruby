@@ -451,6 +451,33 @@ mod tests {
     }
 
     #[test]
+    fn unmatched_procedures_after_a_painted_page_return_no_pdf() {
+        for delimiter in ["{", "}"] {
+            let source = format!("%!PS\n0 0 moveto 10 10 lineto stroke\nshowpage\n{delimiter}\n");
+            let (status, bytes, meta) = run_convert(source.as_bytes(), 4, 3);
+            assert_eq!(status, STATUS_DECODE);
+            assert!(bytes.is_empty());
+            let meta: serde_json::Value = serde_json::from_slice(&meta).unwrap();
+            assert_eq!(meta["class"], "DecodeError");
+            assert_eq!(meta["format"], "ps");
+        }
+    }
+
+    #[test]
+    fn binary_currentfile_bytes_are_confined_to_the_requested_length() {
+        let mut source =
+            b"%!PS\ncurrentfile 3 string readstring\r\n\xff}%pop pop\nshowpage\n".to_vec();
+        let (status, bytes, _) = run_convert(&source, 4, 3);
+        assert_eq!(status, STATUS_OK);
+        assert!(bytes.starts_with(b"%PDF-"));
+
+        source.push(0xff);
+        let (status, bytes, _) = run_convert(&source, 4, 3);
+        assert_eq!(status, STATUS_DECODE);
+        assert!(bytes.is_empty());
+    }
+
+    #[test]
     fn postscript_decode_and_projection_failures_return_no_bytes() {
         let (status, bytes, meta) = run_convert(b")", 4, 3);
         assert_eq!(status, STATUS_DECODE);

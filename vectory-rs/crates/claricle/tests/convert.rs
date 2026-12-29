@@ -478,6 +478,295 @@ fn postscript_pdf_rejects_invalid_program_bytes_and_parse_errors() {
 }
 
 #[test]
+fn postscript_pdf_rejects_unmatched_procedures_even_after_showpage() {
+    let mut missed = Vec::new();
+    for prefix in ["%!PS\n", SIMPLE_PS] {
+        for suffix in ["}", "{", "} {", "{ { }"] {
+            let source = format!("{prefix}{suffix}\n");
+            if !matches!(
+                convert(source.as_bytes(), Format::Ps, Format::Pdf),
+                Err(Error::Decode {
+                    format: Format::Ps,
+                    ..
+                })
+            ) {
+                missed.push(source);
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "expected PS decode errors for {missed:?}"
+    );
+}
+
+#[test]
+fn postscript_pdf_accepts_nested_procedures_and_literal_braces() {
+    let source = [SIMPLE_PS, "{ (}) { 1 } } % }\n"].concat();
+    assert_eq!(
+        convert(source.as_bytes(), Format::Ps, Format::Pdf).unwrap(),
+        convert(SIMPLE_PS.as_bytes(), Format::Ps, Format::Pdf).unwrap()
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_binary_currentfile_data() {
+    check_inline_data(b"currentfile 3 string readstring\n}\xff)\npop pop\n");
+    check_inline_data(b"currentfile 2 string readstring \xff{pop pop\ncurrentfile 1 string readstring\n}\npop pop\n");
+    check_inline_data(b"3 1 8 [3 0 0 1 0 0] {currentfile 3 string readstring pop} image\n}\xff)\n");
+}
+
+#[test]
+fn postscript_pdf_reads_images_directly_from_currentfile() {
+    check_inline_data(b"1 1 8 [1 0 0 1 0 0] currentfile image\n}");
+    check_inline_data(b"9 2 1 matrix currentfile image\nAB\xff}");
+    check_inline_data(b"9 2 true matrix currentfile imagemask\nAB\xff}");
+    check_inline_data(b"1 2 8 matrix currentfile false 3 colorimage\nABCD\xff}");
+}
+
+#[test]
+fn postscript_pdf_reads_currentfile_as_a_dictionary_data_source() {
+    check_inline_data(
+        b"<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8\n\
+        /ImageMatrix [1 0 0 1 0 0] /Decode [0 1] /DataSource currentfile >> image\n}",
+    );
+    check_inline_data(
+        b"<< /ImageType 1 /DataSource currentfile /Width 1 /Height 2 /BitsPerComponent 8\n\
+        /ImageMatrix [1 0 0 2 0 0] /Decode [0 1] >> image\n\xff}",
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_a_single_currentfile_byte() {
+    check_inline_data(b"currentfile read\n}pop pop\n");
+    check_inline_data(b"currentfile read\r\n\xffpop pop\n");
+}
+
+#[test]
+fn postscript_pdf_reads_a_currentfile_line() {
+    check_inline_data(b"currentfile 20 string readline\n} hello\npop pop\n");
+    check_inline_data(b"/line 2 string def currentfile line readline\r\n}\xff\r\npop pop\n");
+    check_inline_data(b"currentfile 1 string readline\r}\rpop pop\n");
+    // A buffer name ending in "read" must not split the input operation.
+    check_inline_data(b"/thread 1 string def currentfile thread readline\n}\npop pop\n");
+}
+
+#[test]
+fn postscript_pdf_checks_the_first_byte_after_direct_currentfile_data() {
+    for source in [
+        "1 1 8 matrix currentfile image\nA} showpage\n",
+        "currentfile read\nA} showpage\n",
+        "currentfile 20 string readline\nA\n} showpage\n",
+        "<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /DataSource (x)\n\
+         /Unused currentfile >> image\n} showpage\n",
+    ] {
+        assert!(
+            matches!(
+                convert(source.as_bytes(), Format::Ps, Format::Pdf),
+                Err(Error::Decode {
+                    format: Format::Ps,
+                    ..
+                })
+            ),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn postscript_pdf_reads_named_string_buffers() {
+    check_inline_data(
+        b"/picstr 1 string def\n\
+        1 1 8 [1 0 0 1 0 0] {currentfile picstr readstring pop} image\n}\n",
+    );
+    check_inline_data(
+        b"/row 2 string def\ncurrentfile row readstring\n}\xffpop pop\n\
+        2 2 8 matrix {currentfile row readstring pop} image\nAB\xff}\n",
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_imagemask_procedures() {
+    check_inline_data(
+        b"8 1 true [8 0 0 1 0 0] {currentfile 1 string readstring pop} imagemask\n}\n",
+    );
+    check_inline_data(
+        b"9 2 false matrix {currentfile 2 string readstring pop} imagemask\nAB\xff}\n",
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_colorimage_procedures() {
+    check_inline_data(
+        b"1 1 8 [1 0 0 1 0 0] {currentfile 3 string readstring pop} false 3 colorimage\n}}}\n",
+    );
+    check_inline_data(
+        b"1 2 8 matrix {currentfile 1 string readstring pop} false 4 colorimage\nABCDEFG}\n",
+    );
+}
+
+#[test]
+fn postscript_pdf_resolves_named_image_dimensions() {
+    check_inline_data(
+        b"/w 1 def /h 2 def w h 8 [1 0 0 1 0 0] {currentfile 1 string readstring pop} image\nA}\n",
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_image_dictionary_procedures() {
+    check_inline_data(
+        b"<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8\n\
+        /ImageMatrix [1 0 0 1 0 0] /Decode [0 1]\n\
+        /DataSource {currentfile 1 string readstring pop} >> image\n}\n",
+    );
+    check_inline_data(b"/row 1 string def << /ImageType 1 /DataSource {currentfile row readstring pop}\n\
+        /Width 1 /Height 2 /BitsPerComponent 8 /ImageMatrix [1 0 0 1 0 0] /Decode [0 1] >> image\nA}\n");
+}
+
+#[test]
+fn postscript_pdf_only_consumes_an_active_image_source() {
+    for source in [
+        // The live buffer is one byte. Neither the old definition nor the
+        // definition inside an uncalled procedure can eat the closing brace.
+        "/row 4 string def /row 1 string def /unused { /row 3 string def } def\n\
+         1 1 8 matrix {currentfile row readstring pop} image\nA} showpage\n",
+        "<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /Decode [0 1]\n\
+         /ImageMatrix [1 0 0 1 0 0] /DataSource (x)\n\
+         /Unused {currentfile 1 string readstring pop} >> image\n} showpage\n",
+    ] {
+        assert!(
+            matches!(
+                convert(source.as_bytes(), Format::Ps, Format::Pdf),
+                Err(Error::Decode {
+                    format: Format::Ps,
+                    ..
+                })
+            ),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn postscript_pdf_reads_radix_string_lengths() {
+    check_inline_data(b"currentfile 16#1 string readstring\n}pop pop\n");
+    check_inline_data(b"currentfile 16#A string readstring\n123456789}pop pop\n");
+}
+
+#[test]
+fn postscript_pdf_reads_integral_real_string_lengths() {
+    check_inline_data(b"currentfile 1.0 string readstring\n}pop pop\n");
+}
+
+#[test]
+fn postscript_pdf_reads_all_rows_of_a_binary_image_procedure() {
+    check_inline_data(
+        b"2 3 8 [2 0 0 3 0 0] {currentfile 2 string readstring pop} image\nAB\xffC}D\n",
+    );
+    // Each 9-bit row is padded to two bytes, even when read one byte at a time.
+    check_inline_data(b"9 2 1 [9 0 0 2 0 0] {currentfile 1 string readstring pop} image\nABC}\n");
+}
+
+#[test]
+fn postscript_pdf_resumes_immediately_after_the_last_image_read() {
+    // Three one-byte rows require two full two-byte reads. The fourth byte
+    // belongs to the last read, but a fifth byte is already program text.
+    let source = b"1 3 8 matrix {currentfile 2 string readstring pop} image\nABC}";
+    check_inline_data(source);
+    let mut invalid = source.to_vec();
+    invalid.extend_from_slice(b"} showpage\n");
+    assert!(matches!(
+        convert(&invalid, Format::Ps, Format::Pdf),
+        Err(Error::Decode {
+            format: Format::Ps,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn postscript_pdf_rejects_invalid_binary_image_read_sizes() {
+    for source in [
+        "2 2 8 [2 0 0 2 0 0] {currentfile 2 string readstring pop} image\nABC",
+        "1 2 8 [1 0 0 2 0 0] {currentfile 0 string readstring pop} image\nAB",
+        "4294967296 4294967296 8 [1 0 0 1 0 0] {currentfile 1 string readstring pop} image\nA",
+    ] {
+        assert!(matches!(
+            convert(source.as_bytes(), Format::Ps, Format::Pdf),
+            Err(Error::Decode {
+                format: Format::Ps,
+                ..
+            })
+        ));
+    }
+}
+
+#[test]
+fn postscript_pdf_does_not_read_from_comments_strings_or_deferred_procedures() {
+    for prefix in [
+        "% currentfile 1 string readstring",
+        "(currentfile 1 string readstring) pop",
+        "/unused { currentfile 1 string readstring pop } def",
+        "/currentfile 1 string readstring",
+    ] {
+        let source = format!("%!PS\n{prefix}\n}}\nshowpage\n");
+        assert!(matches!(
+            convert(source.as_bytes(), Format::Ps, Format::Pdf),
+            Err(Error::Decode {
+                format: Format::Ps,
+                ..
+            })
+        ));
+    }
+}
+
+#[test]
+fn postscript_pdf_does_not_report_ascii85_data_as_an_operator() {
+    let source =
+        b"%!PS\n1 1 8 [1 0 0 1 0 0] currentfile /ASCII85Decode filter image\n!!!!!~>\nshowpage\n";
+    let (_, loss) = convert(source, Format::Ps, Format::Pdf).unwrap();
+    assert!(
+        !loss.entries().iter().any(|entry| {
+            entry.code == "operator-unsupported" && entry.detail.contains("!!!!!")
+        }),
+        "{loss}"
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_ascii85_currentfile_data() {
+    // ')' is a valid ASCII85 digit but a syntax error outside a string.
+    check_inline_data(b"4 1 8 [4 0 0 1 0 0] currentfile /ASCII85Decode filter image\n)!!!!~>\n");
+    check_inline_data(b"currentfile /ASCII85Decode filter 4 string readstring\n)!!!!~>\npop pop\n");
+    check_inline_data(
+        b"<< /ImageType 1 /Width 4 /Height 1 /BitsPerComponent 8\n\
+        /ImageMatrix [4 0 0 1 0 0] /Decode [0 1]\n\
+        /DataSource currentfile /ASCII85Decode filter >> image\n)!!!!~>\n",
+    );
+    // The outer ASCII85 stream decodes to the ASCIIHex source "06>".
+    check_inline_data(b"1 1 8 [1 0 0 1 0 0] currentfile /ASCII85Decode filter /ASCIIHexDecode filter image\n0K))~>\n");
+}
+
+fn check_inline_data(data: &[u8]) {
+    let mut source = b"%!PS\n".to_vec();
+    source.extend_from_slice(data);
+    source.extend_from_slice(b"0 0 moveto 10 10 lineto stroke\nshowpage\n");
+    let (pdf, _) = convert(&source, Format::Ps, Format::Pdf).unwrap();
+    let document = eikogram_pdf::parse(&pdf).unwrap();
+    let content = document.pages()[0].content_bytes().unwrap();
+    assert!(content.split(u8::is_ascii_whitespace).any(|op| op == b"S"));
+
+    source.extend_from_slice(b"}\n");
+    assert!(matches!(
+        convert(&source, Format::Ps, Format::Pdf),
+        Err(Error::Decode {
+            format: Format::Ps,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn lossy_postscript_keeps_the_projectable_content() {
     let program = SIMPLE_PS.replace("showpage", "0 0 100 100 shfill\nshowpage");
     for target in [Format::Svg, Format::Png] {

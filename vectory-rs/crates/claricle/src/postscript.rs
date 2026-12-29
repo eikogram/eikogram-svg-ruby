@@ -27,8 +27,10 @@ enum Binding {
 
 impl Input {
     fn tokens(&mut self, text: &str) -> Result<Vec<Token>, Error> {
-        let tokens = tokenize(text).map_err(decode)?;
-        for (index, token) in tokens.iter().enumerate() {
+        let mut tokens = std::mem::take(&mut self.pending);
+        let start = tokens.len();
+        tokens.extend(tokenize(text).map_err(decode)?);
+        for (index, token) in tokens.iter().enumerate().skip(start) {
             match token.kind {
                 TokenKind::ProcOpen => self.depth += 1,
                 TokenKind::ProcClose => {
@@ -117,11 +119,15 @@ impl Input {
         let text = std::str::from_utf8(program)
             .map_err(|error| decode(format!("input is not UTF-8: {error}")))?;
         let tokens = self.tokens(text)?;
-        self.pending.extend(tokens);
-        if self.depth != 0 {
+        // A suffix such as "read" can also be part of a longer name.
+        // Keep the operands together until the lexer confirms a consumer.
+        let consumer = tokens.last().is_some_and(|t| {
+            t.kind == TokenKind::Operator && READ_OPERATORS.contains(&t.value.as_slice())
+        });
+        if self.depth != 0 || !consumer {
+            self.pending = tokens;
             return Ok(0);
         }
-        let tokens = std::mem::take(&mut self.pending);
         self.inline_length(&tokens, data)
     }
 
@@ -139,7 +145,9 @@ impl Input {
             outer_filter.get_or_insert(name.value.as_slice());
             operands = rest;
         }
-        let image = if file > 0 && tokens[file - 1].kind == TokenKind::ProcOpen {
+        // An image takes either a file directly or a procedure that reads
+        // chunks from it. The operands on either side describe the same image.
+        let (args, tail, reader) = if file > 0 && tokens[file - 1].kind == TokenKind::ProcOpen {
             let Some(close) = operands.iter().position(|t| t.kind == TokenKind::ProcClose) else {
                 return Ok(0);
             };
@@ -149,47 +157,63 @@ impl Input {
             if !operator(pop, b"pop") {
                 return Ok(0);
             }
-            let args = &tokens[..file - 1];
-            let tail = &operands[close + 1..];
-            operands = body;
-            match tail {
-                [op] if operator(op, b"image") || operator(op, b"imagemask") => {
-                    self.positional_image(args, operator(op, b"imagemask"), 1)
-                }
-                [multi, count, op] if operator(multi, b"false") && operator(op, b"colorimage") => {
-                    self.size(count)
-                        .and_then(|n| self.positional_image(args, false, n))
-                }
-                [fields @ .., end, op] if end.kind == TokenKind::DictClose && is_image(op) => {
-                    let Some((key, before)) = args.split_last() else {
-                        return Ok(0);
-                    };
-                    if key.kind != TokenKind::Name || key.value != b"DataSource" {
-                        return Ok(0);
-                    }
-                    self.dictionary_image(before, fields, operator(op, b"imagemask"))
-                }
-                _ => return Ok(0),
-            }
+            (&tokens[..file - 1], &operands[close + 1..], Some(body))
+        } else if operands.last().is_some_and(is_image) {
+            (&tokens[..file], operands, None)
         } else {
-            None
+            return self.file_read(operands, outer_filter, None, data);
         };
+        let image = match tail {
+            [op] if operator(op, b"image") || operator(op, b"imagemask") => {
+                self.positional_image(args, operator(op, b"imagemask"), 1)
+            }
+            [multi, count, op] if operator(multi, b"false") && operator(op, b"colorimage") => self
+                .size(count)
+                .and_then(|n| self.positional_image(args, false, n)),
+            [fields @ .., end, op] if end.kind == TokenKind::DictClose && is_image(op) => {
+                let Some((key, before)) = args.split_last() else {
+                    return Ok(0);
+                };
+                if key.kind != TokenKind::Name || key.value != b"DataSource" {
+                    return Ok(0);
+                }
+                self.dictionary_image(before, fields, operator(op, b"imagemask"))
+            }
+            _ => return Ok(0),
+        };
+        if let Some(body) = reader {
+            return self.file_read(body, outer_filter, image, data);
+        }
+        match (outer_filter, image) {
+            (Some(name), _) => filtered_length(name, data),
+            (None, Some(image)) => binary_length(1, Some(image), data),
+            (None, None) => Ok(0),
+        }
+    }
+
+    fn file_read(
+        &self,
+        operands: &[Token],
+        filter: Option<&[u8]>,
+        image: Option<Image>,
+        data: &[u8],
+    ) -> Result<usize, Error> {
         let Some((op, args)) = operands.split_last() else {
             return Ok(0);
         };
-        if is_image(op)
-            && (args.is_empty() || matches!(args, [end] if end.kind == TokenKind::DictClose))
-        {
-            return outer_filter.map_or(Ok(0), |name| filtered_length(name, data));
+        if operator(op, b"read") && args.is_empty() && image.is_none() {
+            return filter.map_or(Ok(data.len().min(1)), |name| filtered_length(name, data));
         }
-        if !operator(op, b"readstring") {
+        let line = operator(op, b"readline");
+        if !line && !operator(op, b"readstring") {
             return Ok(0);
         }
         let Some(chunk) = self.buffer_length(args)? else {
             return Ok(0);
         };
-        match outer_filter {
+        match filter {
             Some(name) => filtered_length(name, data),
+            None if line => line_length(chunk, data),
             None => binary_length(chunk, image, data),
         }
     }
@@ -251,12 +275,19 @@ impl Input {
     }
 }
 
+const READ_OPERATORS: &[&[u8]] = &[
+    b"read",
+    b"readline",
+    b"readstring",
+    b"image",
+    b"imagemask",
+    b"colorimage",
+];
+
 // Stop before possible inline bytes. The lexer must confirm the operator
 // and its operands before we consume anything from the file.
 pub(super) fn may_read(program: &[u8]) -> bool {
-    program.ends_with(b"readstring")
-        || program.ends_with(b"image")
-        || program.ends_with(b"imagemask")
+    READ_OPERATORS.iter().any(|op| program.ends_with(op))
 }
 
 fn operator(token: &Token, name: &[u8]) -> bool {
@@ -272,6 +303,23 @@ struct Image {
     height: usize,
     bits: usize,
     components: usize,
+}
+
+fn line_length(capacity: usize, data: &[u8]) -> Result<usize, Error> {
+    let end = data
+        .iter()
+        .position(|byte| matches!(byte, b'\r' | b'\n'))
+        .unwrap_or(data.len());
+    if end > capacity {
+        return Err(decode("currentfile line exceeds buffer length"));
+    }
+    // The line ending is consumed but does not occupy space in the string.
+    let terminator = match &data[end..] {
+        [] => 0,
+        [b'\r', b'\n', ..] => 2,
+        _ => 1,
+    };
+    Ok(end + terminator)
 }
 
 fn binary_length(chunk: usize, image: Option<Image>, data: &[u8]) -> Result<usize, Error> {

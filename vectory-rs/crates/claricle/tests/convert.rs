@@ -517,6 +517,63 @@ fn postscript_pdf_reads_binary_currentfile_data() {
 }
 
 #[test]
+fn postscript_pdf_reads_images_directly_from_currentfile() {
+    check_inline_data(b"1 1 8 [1 0 0 1 0 0] currentfile image\n}");
+    check_inline_data(b"9 2 1 matrix currentfile image\nAB\xff}");
+    check_inline_data(b"9 2 true matrix currentfile imagemask\nAB\xff}");
+    check_inline_data(b"1 2 8 matrix currentfile false 3 colorimage\nABCD\xff}");
+}
+
+#[test]
+fn postscript_pdf_reads_currentfile_as_a_dictionary_data_source() {
+    check_inline_data(
+        b"<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8\n\
+        /ImageMatrix [1 0 0 1 0 0] /Decode [0 1] /DataSource currentfile >> image\n}",
+    );
+    check_inline_data(
+        b"<< /ImageType 1 /DataSource currentfile /Width 1 /Height 2 /BitsPerComponent 8\n\
+        /ImageMatrix [1 0 0 2 0 0] /Decode [0 1] >> image\n\xff}",
+    );
+}
+
+#[test]
+fn postscript_pdf_reads_a_single_currentfile_byte() {
+    check_inline_data(b"currentfile read\n}pop pop\n");
+    check_inline_data(b"currentfile read\r\n\xffpop pop\n");
+}
+
+#[test]
+fn postscript_pdf_reads_a_currentfile_line() {
+    check_inline_data(b"currentfile 20 string readline\n} hello\npop pop\n");
+    check_inline_data(b"/line 2 string def currentfile line readline\r\n}\xff\r\npop pop\n");
+    check_inline_data(b"currentfile 1 string readline\r}\rpop pop\n");
+    // A buffer name ending in "read" must not split the input operation.
+    check_inline_data(b"/thread 1 string def currentfile thread readline\n}\npop pop\n");
+}
+
+#[test]
+fn postscript_pdf_checks_the_first_byte_after_direct_currentfile_data() {
+    for source in [
+        "1 1 8 matrix currentfile image\nA} showpage\n",
+        "currentfile read\nA} showpage\n",
+        "currentfile 20 string readline\nA\n} showpage\n",
+        "<< /ImageType 1 /Width 1 /Height 1 /BitsPerComponent 8 /DataSource (x)\n\
+         /Unused currentfile >> image\n} showpage\n",
+    ] {
+        assert!(
+            matches!(
+                convert(source.as_bytes(), Format::Ps, Format::Pdf),
+                Err(Error::Decode {
+                    format: Format::Ps,
+                    ..
+                })
+            ),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn postscript_pdf_reads_named_string_buffers() {
     check_inline_data(
         b"/picstr 1 string def\n\

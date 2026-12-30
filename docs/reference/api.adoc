@@ -174,9 +174,6 @@ Eikogram::Svg.validate_file(file_path, profile: :base, **options) # => Validatio
 
 |`Conform::ConformanceReport`, `Conform::BatchReport`
 |Serializable report shapes.
-
-|`Conform::VERSION`
-|The version of the lens.
 |===
 
 The shipped profile names are `base`, `lucid_fix`, `metanorma-sample`,

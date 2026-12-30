@@ -108,7 +108,7 @@ module Eikogram
 
         desc "version", "Show version information"
         def version
-          puts "Eikogram::Svg::Conform #{Eikogram::Svg::Conform::VERSION}"
+          puts "Eikogram::Svg::Conform #{Eikogram::Svg::VERSION}"
         end
 
         # Let Thor handle unknown commands - it raises Thor::UndefinedCommandError

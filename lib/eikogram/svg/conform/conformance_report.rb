@@ -55,7 +55,7 @@ module Eikogram
       class ConformanceReport < Lutaml::Model::Serializable
         attribute :filename, :string
         attribute :profile, :string
-        attribute :tool, :string # "eikogram-svg-conform" or "svgcheck"
+        attribute :tool, :string # "eikogram-svg" or "svgcheck"
         attribute :version, :string
         attribute :timestamp, :string
         attribute :valid, :boolean
@@ -86,8 +86,8 @@ module Eikogram
           report = new
           report.filename = filename
           report.profile = profile
-          report.tool = "eikogram-svg-conform"
-          report.version = Eikogram::Svg::Conform::VERSION
+          report.tool = "eikogram-svg"
+          report.version = Eikogram::Svg::VERSION
           report.timestamp = Time.now.iso8601
           report.valid = canonical ? canonical.valid : validation_result.valid?
           report.errors = IssueSummary.new

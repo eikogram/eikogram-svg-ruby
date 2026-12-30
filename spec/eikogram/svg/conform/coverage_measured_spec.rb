@@ -35,7 +35,7 @@ RSpec.describe Eikogram::Svg::Conform::CoverageMeasured do
     path = File.expand_path("../../../../data/coverage/measured.yml", __dir__)
     snapshot = YAML.safe_load_file(path)
 
-    expect(snapshot.fetch("version")).to eq(Eikogram::Svg::Conform::VERSION)
+    expect(snapshot.fetch("version")).to eq(Eikogram::Svg::VERSION)
     names = Eikogram::Svg::Conform::Profiles::PROFILE_NAMES.map(&:to_s).sort
     expect(snapshot.fetch("profiles").keys).to eq(names)
   end

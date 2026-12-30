@@ -350,8 +350,9 @@ The returned hash is also written to `receipt.json` in the output directory.
 `outputs[].path`, `outputs[].format`:: The written file and its format (`svg` or `png`).
 `outputs[].sha256`:: SHA-256 hash of the written bytes.
 `conformance.profile`:: The validator profile used: `base` for SVG, `strict` for PNG.
-`conformance.validator_version`:: The version of the validator: the embedded
-conformance lens version for SVG, the `eikopixel-png` version for PNG.
+`conformance.validator_version`:: The version of the validator: the
+`eikogram-svg` version for SVG (the embedded lens reports the gem version),
+the `eikopixel-png` version for PNG.
 `conformance.status`:: `pass` or `fail`.
 `conformance.findings_count`:: The number of errors plus warnings the validator reported.
 

@@ -140,6 +140,8 @@ dependencies = [
 [[package]]
 name = "claricle"
 version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b80fd9119cd97661fb99ea838f3a69b40cfaee48fb43287e48e767fe7df9eab"
 dependencies = [
  "eikogram",
  "eikogram-cgm",

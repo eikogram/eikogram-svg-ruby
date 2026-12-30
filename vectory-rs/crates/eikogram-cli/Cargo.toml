@@ -16,7 +16,8 @@ path = "src/main.rs"
 # composes the conformance lenses folded into the eikogram-pdf and
 # eikogram-cgm format crates (`eikogram_pdf::conform`, `eikogram_cgm::conform`;
 # claricle/claricle#172).
-claricle = { path = "../claricle" }
+# The hub crate, published from claricle/claricle-rs (crates.io 0.4.2).
+claricle = "0.4.2"
 eikogram-svg = { version = "0.2.2" }
 eikogram-emf = "0.1.0"
 eikogram-postscript = "0.1.1"

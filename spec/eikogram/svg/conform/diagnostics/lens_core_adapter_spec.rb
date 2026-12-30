@@ -329,6 +329,13 @@ RSpec.describe Eikogram::Svg::Conform::Diagnostics::LensCoreAdapter do
         .to eq("2026-10-23T00:00:00Z")
     end
 
+    it "reports the base gem as the producer" do
+      report = described_class.call(result)
+
+      expect(report.producer.name).to eq("eikogram-svg")
+      expect(report.producer.version).to eq(Eikogram::Svg::VERSION)
+    end
+
     it "normalizes symbols in issue data to JSON primitives" do
       add_all(data: { attribute: :fill, nested: [1, { ok: true }] })
       data = described_class.call(result).diagnostics.first.context["data"]

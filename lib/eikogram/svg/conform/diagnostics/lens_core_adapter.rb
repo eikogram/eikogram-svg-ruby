@@ -24,7 +24,7 @@ module Eikogram
         # Order within each channel follows the source collections; channels are
         # emitted in the order above.
         module LensCoreAdapter
-          PRODUCER = "eikogram-svg-conform"
+          PRODUCER = "eikogram-svg"
           REMEDIATION_FIELDS = %i[fixable remediable remediation_type
                                   remediation_confidence affects_content].freeze
 
@@ -39,7 +39,7 @@ module Eikogram
             profile = validation_result.profile
             LensCore::Report.new(
               producer: LensCore::Producer.new(name: PRODUCER,
-                                               version: Eikogram::Svg::Conform::VERSION),
+                                               version: Eikogram::Svg::VERSION),
               profile: LensCore::Profile.new(
                 id: profile.name.to_s,
                 citations: citations(profile.specification_uri,

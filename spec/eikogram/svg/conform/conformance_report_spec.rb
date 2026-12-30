@@ -37,7 +37,7 @@ RSpec.describe Eikogram::Svg::Conform::ConformanceReport do
         report = described_class.from_svg_conform_result("t.svg", result, profile: :svg_1_2_rfc)
         canonical = result.to_lens_core_report
 
-        expect(report.tool).to eq("eikogram-svg-conform")
+        expect(report.tool).to eq("eikogram-svg")
         expect(report.filename).to eq("t.svg")
         expect(report.valid).to eq(canonical.valid)
         expect(report.errors.total_count).to eq(canonical.summary["errors"])
@@ -67,7 +67,7 @@ RSpec.describe Eikogram::Svg::Conform::ConformanceReport do
       it "projects the validation result directly" do
         report = described_class.from_svg_conform_result("t.svg", result, profile: :svg_1_2_rfc)
 
-        expect(report.tool).to eq("eikogram-svg-conform")
+        expect(report.tool).to eq("eikogram-svg")
         expect(report.filename).to eq("t.svg")
         expect(report.valid).to be(false)
         expect(report.errors.total_count).to eq(result.errors.length)

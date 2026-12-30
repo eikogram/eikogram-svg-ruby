@@ -41,7 +41,7 @@ RSpec.describe Eikogram::Svg::Asciidoctor do
     expect(output.fetch("format")).to eq("svg")
     verdict = Eikogram::Svg.validate_file(output.fetch("path"), profile: :base)
     expect(output.fetch("conformance")).to include(
-      "status" => verdict.valid? ? "pass" : "fail", "profile" => "base", "validator_version" => Eikogram::Svg::Conform::VERSION,
+      "status" => verdict.valid? ? "pass" : "fail", "profile" => "base", "validator_version" => Eikogram::Svg::VERSION,
     )
     expect(File).to exist(output.fetch("path"))
     expect(block.attr("alt")).to eq("Vector figure")

@@ -4,7 +4,7 @@ require "spec_helper"
 
 RSpec.describe Eikogram::Svg::Conform do
   it "has a version number" do
-    expect(Eikogram::Svg::Conform::VERSION).not_to be_nil
+    expect(Eikogram::Svg::VERSION).not_to be_nil
   end
 
   it "validates SVG documents" do

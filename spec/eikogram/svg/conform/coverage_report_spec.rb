@@ -45,7 +45,7 @@ RSpec.describe Eikogram::Svg::Conform::CoverageMatrix do # rubocop:disable RSpec
       report = described_class.report
 
       expect(report).to eq(File.binread(path))
-      expect(YAML.safe_load(report).fetch("version")).to eq(Eikogram::Svg::Conform::VERSION)
+      expect(YAML.safe_load(report).fetch("version")).to eq(Eikogram::Svg::VERSION)
     end
 
     it "includes every shipped matrix even with a partially populated cache" do

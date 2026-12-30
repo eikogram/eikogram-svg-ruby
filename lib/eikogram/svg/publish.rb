@@ -96,7 +96,7 @@ module Eikogram
         case format
         when :svg
           result = Eikogram::Svg.validate_file(path, profile: SVG_PROFILE)
-          verdict(SVG_PROFILE, Conform::VERSION, result)
+          verdict(SVG_PROFILE, Eikogram::Svg::VERSION, result)
         when :png
           result = Eikopixel::Png::Services::ValidationOrchestrator.validate_file(path, profile: PNG_PROFILE)
           verdict(PNG_PROFILE, Eikopixel::Png::VERSION, result)

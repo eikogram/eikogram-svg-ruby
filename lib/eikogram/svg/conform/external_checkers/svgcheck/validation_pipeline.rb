@@ -107,7 +107,7 @@ module Eikogram
 
               {
                 timestamp: Time.now.iso8601,
-                pipeline_version: Eikogram::Svg::Conform::VERSION,
+                pipeline_version: Eikogram::Svg::VERSION,
                 total_files: pipeline_results[:total_files],
                 compatibility_score: calculate_compatibility_score(pipeline_results),
                 results: pipeline_results,

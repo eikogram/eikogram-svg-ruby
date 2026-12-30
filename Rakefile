@@ -13,6 +13,12 @@ rescue LoadError
   # without bundler and does not install dev gems.
 end
 
+# The coverage and conformance-metrics tasks live under lib/tasks; load them
+# so `rake coverage:write`, `rake coverage:measure`, `rake coverage:check` and
+# `rake conformance:metrics` work from the repository root. The coverage data
+# stamps the gem version, so regenerate it with every version bump.
+Dir[File.join(__dir__, "lib/tasks/*.rake")].sort.each { |task_file| load task_file }
+
 desc "Benchmark SVG operations and check performance budgets"
 task :bench do
   mkdir_p "tmp"

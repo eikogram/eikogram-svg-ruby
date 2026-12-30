@@ -7,8 +7,8 @@
 //!
 //! | format | Rust validator | profiles |
 //! |---|---|---|
-//! | `pdf` | `eikogram-pdf::conformance` | `pdfa4`, `pdfua2`, `wtpdf` |
-//! | `cgm` | `eikogram-cgm::webcgm` (WebCGM 2.1) | `webcgm21` |
+//! | `pdf` | `eikogram-pdf` (`conform`, via `claricle::conform`) | `pdfa4`, `pdfua2`, `wtpdf` |
+//! | `cgm` | `eikogram-cgm` (`conform`, via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
 //! | `svg` | none yet — the Ruby gem `eikogram-svg-conform` | — |
 //! | `emf` | none yet — the Ruby gem `eikogram-emf` | — |
 //! | `postscript` | none yet — the Ruby gem `eikogram-postscript` | — |
@@ -74,8 +74,8 @@ impl Format {
     #[must_use]
     pub fn rust_validator(self) -> Option<&'static str> {
         match self {
-            Format::Pdf => Some("eikogram-pdf conformance"),
-            Format::Cgm => Some("eikogram-cgm webcgm"),
+            Format::Pdf => Some("eikogram-pdf::conform"),
+            Format::Cgm => Some("eikogram-cgm::conform"),
             Format::Svg | Format::Emf | Format::PostScript => None,
         }
     }
@@ -150,6 +150,7 @@ pub fn profile_for(format: Format, name: &str) -> Option<&'static Profile> {
 pub enum Severity {
     Error,
     Warning,
+    Info,
 }
 
 impl Severity {
@@ -158,6 +159,7 @@ impl Severity {
         match self {
             Severity::Error => "error",
             Severity::Warning => "warning",
+            Severity::Info => "info",
         }
     }
 }
@@ -382,136 +384,102 @@ pub fn validate_bytes(path: &str, bytes: &[u8], profile: Option<&str>) -> FileRe
 }
 
 fn validate_pdf(path: &str, bytes: &[u8], profile: Option<&str>) -> FileReport {
-    let profile_name = profile.unwrap_or("structural");
-    let document = match eikogram_pdf::parse(bytes) {
-        Ok(document) => document,
-        Err(error) => {
-            return FileReport {
-                path: path.to_string(),
-                format: Some(Format::Pdf),
-                profile: Some(profile_name.to_string()),
-                status: Status::Nonconformant,
-                diagnostics: vec![Diagnostic {
-                    code: "pdf.parse".to_string(),
-                    severity: Severity::Error,
-                    message: error.to_string(),
-                    offset: None,
-                }],
-                note: None,
-            };
-        }
-    };
-
-    let Some(name) = profile else {
-        return FileReport {
-            path: path.to_string(),
-            format: Some(Format::Pdf),
-            profile: Some("structural".to_string()),
-            status: Status::Conformant,
-            diagnostics: Vec::new(),
-            note: None,
-        };
-    };
-
-    let Some(selected) = pdf_profile(name) else {
-        return profile_error(path, Format::Pdf, name);
-    };
-    let diagnostics: Vec<Diagnostic> = eikogram_pdf::conformance::validate(&document, selected)
-        .into_iter()
-        .map(|diagnostic| Diagnostic {
-            code: diagnostic.code.to_string(),
-            severity: match diagnostic.severity {
-                eikogram_pdf::conformance::Severity::Error => Severity::Error,
-                eikogram_pdf::conformance::Severity::Warning => Severity::Warning,
-            },
-            message: diagnostic.message,
-            offset: None,
-        })
-        .collect();
-    let status = if diagnostics
-        .iter()
-        .any(|diagnostic| diagnostic.severity == Severity::Error)
-    {
-        Status::Nonconformant
-    } else {
-        Status::Conformant
-    };
-    FileReport {
-        path: path.to_string(),
-        format: Some(Format::Pdf),
-        profile: Some(name.to_string()),
-        status,
-        diagnostics,
-        note: None,
-    }
-}
-
-fn pdf_profile(name: &str) -> Option<eikogram_pdf::conformance::Profile> {
-    use eikogram_pdf::conformance::Profile;
-    match name {
-        "pdfa4" => Some(Profile::PdfA4),
-        "pdfua2" => Some(Profile::PdfUA2),
-        "wtpdf" => Some(Profile::Wtpdf),
-        _ => None,
-    }
+    validate_with_conform(
+        path,
+        Format::Pdf,
+        bytes,
+        profile,
+        profile.unwrap_or("structural"),
+        "pdf.parse",
+    )
 }
 
 fn validate_cgm(path: &str, bytes: &[u8], profile: Option<&str>) -> FileReport {
-    let profile_name = profile.unwrap_or("webcgm21");
-    if profile.is_some() && profile_name != "webcgm21" {
-        return profile_error(path, Format::Cgm, profile_name);
-    }
+    validate_with_conform(
+        path,
+        Format::Cgm,
+        bytes,
+        profile,
+        profile.unwrap_or("webcgm21"),
+        "cgm.parse",
+    )
+}
 
-    let parsed = if cgm_cleartext(bytes) {
-        eikogram_cgm::Document::parse_cleartext(bytes).map_err(|error| error.to_string())
-    } else {
-        eikogram_cgm::Document::parse(bytes).map_err(|error| error.to_string())
-    };
-    let document = match parsed {
-        Ok(document) => document,
-        Err(message) => {
-            return FileReport {
-                path: path.to_string(),
-                format: Some(Format::Cgm),
-                profile: Some(profile_name.to_string()),
-                status: Status::Nonconformant,
-                diagnostics: vec![Diagnostic {
-                    code: "cgm.parse".to_string(),
-                    severity: Severity::Error,
-                    message,
-                    offset: None,
-                }],
-                note: None,
-            };
+/// Run the format's Rust conformance lens through `claricle::conform` and
+/// adapt its diagnostics-v1 report to the CLI's report model.
+fn validate_with_conform(
+    path: &str,
+    format: Format,
+    bytes: &[u8],
+    profile: Option<&str>,
+    profile_name: &str,
+    parse_code: &str,
+) -> FileReport {
+    let hub_format = match format {
+        Format::Pdf => claricle::Format::Pdf,
+        Format::Cgm => claricle::Format::Cgm,
+        Format::Svg | Format::Emf | Format::PostScript => {
+            return no_validator_report(path, format, bytes, profile)
         }
     };
-
-    let report = eikogram_cgm::webcgm::validate(&document);
-    let diagnostics: Vec<Diagnostic> = report
-        .diagnostics()
-        .iter()
-        .map(|diagnostic| Diagnostic {
-            code: format!("{:?}", diagnostic.code),
-            severity: match diagnostic.severity {
-                eikogram_cgm::webcgm::Severity::Error => Severity::Error,
-                eikogram_cgm::webcgm::Severity::Warning => Severity::Warning,
+    match claricle::conform(bytes, hub_format, profile) {
+        Ok(report) => FileReport {
+            path: path.to_string(),
+            format: Some(format),
+            profile: Some(profile_name.to_string()),
+            status: if report.is_valid() {
+                Status::Conformant
+            } else {
+                Status::Nonconformant
             },
-            message: diagnostic.message.clone(),
-            offset: Some(diagnostic.offset),
-        })
-        .collect();
-    let status = if report.is_valid() {
-        Status::Conformant
-    } else {
-        Status::Nonconformant
-    };
-    FileReport {
-        path: path.to_string(),
-        format: Some(Format::Cgm),
-        profile: Some(profile_name.to_string()),
-        status,
-        diagnostics,
-        note: None,
+            diagnostics: report.diagnostics().iter().map(lens_diagnostic).collect(),
+            note: None,
+        },
+        Err(claricle::Error::UnknownProfile { profile, .. }) => {
+            profile_error(path, format, &profile)
+        }
+        Err(claricle::Error::Decode { detail, .. }) => FileReport {
+            path: path.to_string(),
+            format: Some(format),
+            profile: Some(profile_name.to_string()),
+            status: Status::Nonconformant,
+            diagnostics: vec![Diagnostic {
+                code: parse_code.to_string(),
+                severity: Severity::Error,
+                message: detail,
+                offset: None,
+            }],
+            note: None,
+        },
+        Err(error) => FileReport::error(
+            path,
+            Some(format),
+            Some(profile_name.to_string()),
+            error.to_string(),
+        ),
+    }
+}
+
+/// Adapt one diagnostics-v1 diagnostic to the CLI's report model.
+fn lens_diagnostic(diagnostic: &claricle::lens_core::Diagnostic) -> Diagnostic {
+    Diagnostic {
+        code: diagnostic.code.clone(),
+        severity: match diagnostic.severity {
+            claricle::lens_core::Severity::Error => Severity::Error,
+            claricle::lens_core::Severity::Warning => Severity::Warning,
+            claricle::lens_core::Severity::Info => Severity::Info,
+        },
+        message: diagnostic.message.clone(),
+        offset: diagnostic.location.as_ref().and_then(lens_offset),
+    }
+}
+
+fn lens_offset(location: &claricle::lens_core::Location) -> Option<usize> {
+    match location {
+        claricle::lens_core::Location::Binary(binary) => {
+            binary.byte_offset.map(|offset| offset as usize)
+        }
+        claricle::lens_core::Location::Xml(_) => None,
     }
 }
 

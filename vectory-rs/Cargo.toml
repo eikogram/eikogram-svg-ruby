@@ -8,15 +8,19 @@
 # The eikogram super-model and the eikogram-svg format model moved to their
 # own repositories (eikogram/eikogram-svg-ruby#192) and are consumed here as
 # crates.io dependencies:
-#   eikogram        — https://github.com/eikogram/eikogram-rs (crates.io 0.1.2)
+#   eikogram        — https://github.com/eikogram/eikogram-rs (crates.io 0.1.3)
 #   eikogram-svg    — https://github.com/eikogram/eikogram-svg-rs (crates.io 0.2.2)
 # Both publish via their own release.yml (crates.io Trusted Publishing).
 #
 # Crates:
 #   claricle        — the hub: the unified conversion entry point
-#                     (claricle::convert); composes the vector format
+#                     (claricle::convert) and conformance entry point
+#                     (claricle::conform); composes the vector format
 #                     projections (SVG, EMF, CGM, PDF) through eikogram and
-#                     the raster lane (PNG, DIB) through eikopixel
+#                     the raster lane (PNG, DIB) through eikopixel. The
+#                     diagnostics-v1 report model is eikogram::diagnostics
+#                     and the PDF/CGM conformance lenses are the `conform`
+#                     modules of eikogram-pdf / eikogram-cgm (crates.io).
 #   emf88-parity    — the byte-parity acceptance harness (the emf#88 gate)
 #   emf90-parity    — the round-trip acceptance harness (the emf#90 gate)
 #   claricle-ffi    — the one C ABI over the claricle hub models: the

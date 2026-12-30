@@ -12,9 +12,17 @@ name = "eikogram"
 path = "src/main.rs"
 
 [dependencies]
+# The hub: PDF and CGM validation run through claricle::conform, which
+# composes the conformance lenses folded into the eikogram-pdf and
+# eikogram-cgm format crates (`eikogram_pdf::conform`, `eikogram_cgm::conform`;
+# claricle/claricle#172).
+claricle = { path = "../claricle" }
 eikogram-svg = { version = "0.2.2" }
-eikogram-pdf = "0.1.0"
-eikogram-cgm = "0.1.0"
 eikogram-emf = "0.1.0"
 eikogram-postscript = "0.1.1"
 serde_json = "1"
+
+[dev-dependencies]
+# The CLI fixture tests mint PDF documents and conforming PDF/A-4 files
+# with the eikogram-pdf writer.
+eikogram-pdf = "0.1.0"

@@ -61,7 +61,7 @@ RSpec.describe Eikogram::Svg::Publish do
     receipt = described_class.call(input, targets: [:html], out_dir: out_dir)
     expect(receipt["outputs"].size).to eq(1)
     expect(receipt.dig("outputs", 0, "conformance")).to eq(
-      "profile" => "base", "validator_version" => Eikogram::Svg::Conform::VERSION,
+      "profile" => "base", "validator_version" => Eikogram::Svg::VERSION,
       "status" => "pass", "findings_count" => 0
     )
   end

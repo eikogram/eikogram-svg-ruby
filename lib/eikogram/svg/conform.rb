@@ -16,7 +16,6 @@ rescue LoadError
   nil
 end
 
-require_relative "conform/version"
 require_relative "conform/adapter_configuration"
 require_relative "conform/constants"
 

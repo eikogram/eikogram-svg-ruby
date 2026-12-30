@@ -60,9 +60,9 @@ Output formats are provided by:
 
 Use the `claricle` hub gem for conversions between input formats.
 
-The gem includes the upstream PDF projection adapters for use with
-`eikogram-pdf` 0.8.16. When the installed PDF gem provides its own
-adapters, those take precedence.
+PDF output requires `eikogram-pdf` 0.8.17 or later. Its projection adapters
+handle EMF, PostScript and CGM. Eikogram::Svg extends them to preserve
+PostScript transforms, drawing aliases and smooth CGM circles.
 
 PNG rendering uses the prebuilt native artifact in the platform-specific
 `svgpng` package; it requires no separately installed renderer or compiler.

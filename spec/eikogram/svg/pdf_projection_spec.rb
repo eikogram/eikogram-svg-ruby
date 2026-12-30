@@ -137,6 +137,13 @@ RSpec.describe Eikogram::Svg::Pdf do
       expect(stream(pdf)).to include("2 0 0 2 5 5 cm\n2.5 2.5 m\n7.5 2.5 l\nS")
     end
 
+    it "reports an incomplete matrix alias and preserves subsequent drawing" do
+      source = "/cm { 6 array astore concat } bind def 1 0 0 cm 0 0 20 10 rectfill"
+      pdf = Eikogram::Svg::Ps.from_content(source).to_pdf
+      expect(pdf.losses.map(&:construct)).to eq(["cm"])
+      expect(stream(pdf)).to eq("0 0 20 10 re\nf\n")
+    end
+
     it "paints the strokes and filled outlines in the Cairo PS fixture through its bound procedures" do
       pdf = Eikogram::Svg::Ps.from_path("spec/examples/ps2svg/img.ps").to_pdf
       content = stream(pdf)
@@ -189,16 +196,25 @@ RSpec.describe Eikogram::Svg::Pdf do
     expect(Eikogram::Pdf::Lens.validate(pdf.content).valid).to be(true)
   end
 
+  it "requires a released PDF gem with all three projection adapters" do
+    spec = Gem::Specification.load("eikogram-svg.gemspec")
+    dependency = spec.runtime_dependencies.find { |dep| dep.name == "eikogram-pdf" }
+    expect(dependency.requirement).not_to be_satisfied_by(Gem::Version.new("0.8.16"))
+    expect(dependency.requirement).to be_satisfied_by(Gem::Version.new("0.8.17"))
+  end
+
   it "projects all four non-SVG inputs using only the files shipped in the gem" do
     spec = Gem::Specification.load("eikogram-svg.gemspec")
     Dir.mktmpdir do |dir|
-      spec.files.grep(%r{\A(?:lib|vendor)/}).each do |file|
+      spec.files.grep(%r{\Alib/}).each do |file|
         target = File.join(dir, file)
         FileUtils.mkdir_p(File.dirname(target))
         FileUtils.cp(file, target)
       end
-      output, status = Open3.capture2e(RbConfig.ruby, "-I#{dir}/lib", "-e", <<~RUBY)
+      script = File.join(dir, "project.rb")
+      File.binwrite(script, <<~RUBY)
         $LOAD_PATH.delete(File.expand_path("lib"))
+        $LOAD_PATH.unshift(File.join(__dir__, "lib"))
         require "eikogram/svg"
         require "eikogram/pdf"
         %w[eps2emf/ref.emf eps2svg/img.eps svg2ps/ref.ps line.cgm].each do |fixture|
@@ -208,6 +224,7 @@ RSpec.describe Eikogram::Svg::Pdf do
           abort fixture unless Eikogram::Pdf::Lens.validate(input.to_pdf.content).valid
         end
       RUBY
+      output, status = Open3.capture2e(RbConfig.ruby, script)
       expect(status).to be_success, output
     end
   end

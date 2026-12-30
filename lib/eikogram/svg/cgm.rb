@@ -6,6 +6,22 @@ require "eikogram/pdf"
 module Eikogram
   module Svg
     class Cgm < Vector
+      # The 0.8.17 canvas draws circles as polygons. Use the projection's
+      # cubic ellipse path with equal radii, retaining the CGM area paint.
+      class Projection < Eikogram::Pdf::Projection::Cgm
+        private
+
+        def draw(element)
+          return super unless element.name == "CIRCLE"
+
+          circle = element.parameters
+          centre = circle.centre
+          axes = [centre.with(x: centre.x + circle.radius), centre.with(y: centre.y + circle.radius)]
+          @attributes.area { ellipse(Eikogram::Cgm::Parameters::Ellipse.new(centre, axes)) }
+        end
+      end
+      private_constant :Projection
+
       def self.default_extension
         "cgm"
       end
@@ -23,7 +39,7 @@ module Eikogram
         raise ParsingError, model.errors.first.message unless model.valid?
 
         validate_pictures!(model)
-        Pdf.from_projection(:Cgm, model) do |losses, element|
+        Pdf.from_projection(Projection, model) do |losses, element|
           losses.record(element.name, nil, "unsupported CGM element at byte #{element.offset}")
         end
       rescue Eikogram::Cgm::Error => e

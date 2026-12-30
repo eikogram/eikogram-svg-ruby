@@ -10,12 +10,7 @@ module Eikogram
       attr_writer :losses
 
       def self.from_projection(adapter, model)
-        unless defined?(Eikogram::Pdf::Projection)
-          # The upstream adapters postdate the published 0.8.16 gem.
-          require_relative "../../../vendor/eikogram-pdf/lib/eikogram/pdf/projection"
-        end
-
-        projection = Eikogram::Pdf::Projection.const_get(adapter, false).new(model)
+        projection = adapter.new(model)
         io = StringIO.new("".b)
         projection.document.write(io: io)
         pdf = from_content(io.string)

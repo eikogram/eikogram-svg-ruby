@@ -43,9 +43,8 @@ SVG input, refuses every other input, and reports every failure as a message
 with a documented exit status.
 
 The link:../reference/api/[Ruby API reference] documents the `Eikogram::Svg`
-module, which is the object model that the command line also uses. The two
-interfaces call the same methods, so they cannot disagree about what is
-supported.
+module. The Ruby API shares the command line's SVG rendering methods and
+also accepts EMF, EPS, PS and CGM for PDF output.
 
 == What the host has to provide
 

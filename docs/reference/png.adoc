@@ -54,7 +54,7 @@ Eikogram::Svg::Svg#to_png(fonts: nil, fallback_fonts: nil, font_manifest: nil, p
 
 The keywords default to `nil`, and the convenience path of `Eikogram::Svg::Svg#to_png` fills missing `fonts` and `fallback_fonts` with empty collections through `FontManifest.resolve`. A caller that passes explicit collections passes empty ones for a text-free drawing.
 
-The only vector class of the gem is `Eikogram::Svg::Svg`, so every render starts from an SVG document.
+Only `Eikogram::Svg::Svg` supports PNG rendering. EMF, EPS, PS and CGM inputs support PDF output.
 
 == The render profile
 

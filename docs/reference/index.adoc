@@ -32,8 +32,8 @@ link:png/[PNG output] documents the raster output format of the gem: the render
 profile, the explicit font contract, the enforced limits, the reference policy,
 the error classes, and the platform packages that carry the renderer.
 
-The gem also writes PDF through the `eikogram-pdf` dependency:
-`Eikogram::Svg::Svg#to_pdf` returns an `Eikogram::Svg::Pdf`.
+For PDF output from SVG, EMF, EPS, PS or CGM, call `to_pdf` on the input
+object. It returns an `Eikogram::Svg::Pdf`.
 
 == Cross-format conversion
 
@@ -46,7 +46,7 @@ remain as pointers to that section.
 
 == Quick reference
 
-=== The conversion table
+=== Ruby conversion table
 
 [cols="1,3",options="header"]
 |===
@@ -54,6 +54,9 @@ remain as pointers to that section.
 
 |`svg`
 |`png`, `pdf`
+
+|`emf`, `eps`, `ps`, `cgm`
+|`pdf`
 |===
 
 == Next steps

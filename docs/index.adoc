@@ -23,8 +23,11 @@ toc::[]
 |SVG model and manipulation
 |`Eikogram::Svg::Svg`, `Eikogram::Svg::SvgMapping`, `Eikogram::Svg::SvgTransform`, `Eikogram::Svg::SvgTransformPipeline`
 
-|PNG and PDF output
+|PNG and PDF output from SVG
 |`Eikogram::Svg::Svg#to_png`, `Eikogram::Svg::Svg#to_pdf`
+
+|PDF output from other vector formats in Ruby
+|`Eikogram::Svg::Emf#to_pdf`, `Eikogram::Svg::Eps#to_pdf`, `Eikogram::Svg::Ps#to_pdf`, `Eikogram::Svg::Cgm#to_pdf`
 
 |Publication pipeline
 |`Eikogram::Svg::Publish`, `eikogram-svg publish`, the Asciidoctor extension
@@ -38,11 +41,8 @@ command line refuses any other input with status 2.
 
 == What the gem does not cover
 
-eikogram-svg does not convert SVG to EMF, EPS or PS, and it does not read EMF,
-EPS, PS or PDF files. Since 0.14.0 the pairwise conversion layer
-(`Eikogram::Svg::Emf`, `Eikogram::Svg::Eps`, `Eikogram::Svg::Ps` and the
-`to_emf`/`to_eps`/`to_ps` methods) is part of the `claricle` hub gem, whose
-`claricle convert` command routes conversions between formats.
+Use the `claricle` hub gem for conversions between EMF, EPS, PS and SVG.
+The Ruby API here accepts EMF, EPS, PS and CGM for PDF output only.
 
 == Navigation
 

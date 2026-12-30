@@ -45,6 +45,10 @@ module DepDirection
       super_model: "eikogram",
       note: "the SVG format model: byte-faithful decode + serialize, the vector-manipulation engine, and the eikogram projection. Now published from eikogram/eikogram-svg-rs and consumed from crates.io; the entry keeps the architecture model (and the self-test)",
     },
+    "lens-core" => {
+      role: "super-model",
+      note: "the diagnostics-v1 report model shared by the Rust conformance lenses (claricle/claricle#172), the Rust counterpart of the claricle/lens_core Ruby gem; it imports nothing format-specific (serde only) - a format-free model the hub composes",
+    },
     "claricle" => {
       role: "hub",
       note: "the hub: the single conversion entry point over the format models and super-models; eikogram-emf is an external pinned git dependency, not a workspace crate",
@@ -66,8 +70,8 @@ module DepDirection
     },
     "eikogram-cli" => {
       role: "binding",
-      note: "the eikogram command-line binary (eikogram/eikogram-svg-ruby#177): validates vector files by format through the format crates' lenses - eikogram-svg, eikogram-pdf, eikogram-cgm, eikogram-emf and eikogram-postscript all from crates.io; publishes nothing (publish = false)",
-      allowed: %w[eikogram-svg],
+      note: "the eikogram command-line binary (eikogram/eikogram-svg-ruby#177): validates vector files by format through the format crates' lenses - eikogram-svg, eikogram-pdf, eikogram-cgm, eikogram-emf and eikogram-postscript all from crates.io - and routes PDF/CGM validation through the claricle hub's conform entry point (claricle/claricle#172); publishes nothing (publish = false)",
+      allowed: %w[eikogram-svg claricle],
     },
   }.freeze
 

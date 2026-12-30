@@ -4,6 +4,20 @@ All notable changes to `eikogram-svg` will be documented in this file.
 
 == [Unreleased]
 
+== [0.14.7] — 2026-12-30
+
+=== Changed
+
+* The embedded SVG conformance lens reports `eikogram-svg` as the `lens_core`
+  report producer and as the legacy `ConformanceReport` tool, with the gem
+  version as its version (#236). The separate
+  `Eikogram::Svg::Conform::VERSION` constant is removed;
+  `Eikogram::Svg::VERSION` is the gem's one version.
+* `data/coverage/profiles.yml` and `data/coverage/measured.yml` stamp the gem
+  version and are regenerated with each version bump. The Rakefile loads
+  `lib/tasks/*.rake`, so `rake coverage:write`, `coverage:measure`,
+  `coverage:check` and `conformance:metrics` work from the repository root.
+
 == [0.14.6] — 2026-12-29
 
 === Added

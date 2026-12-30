@@ -130,6 +130,64 @@ RSpec.describe Eikogram::Svg::Pdf do
       expect(pdf.losses).to be_empty
     end
 
+    it "restores the original EPS coordinates after a translated rectangle" do
+      source = <<~EPS
+        %!PS-Adobe-3.0 EPSF-3.0
+        %%BoundingBox: 0 0 100 100
+        save 50 50 translate 0 0 10 10 rectfill restore 0 0 5 5 rectfill
+      EPS
+      pdf = Eikogram::Svg::Eps.from_content(source).to_pdf
+      expect(stream(pdf)).to eq("q\n1 0 0 1 50 50 cm\n0 0 10 10 re\nf\nQ\n0 0 5 5 re\nf\n")
+      expect(pdf.losses).to be_empty
+    end
+
+    it "unwinds intervening graphics states to the matching PostScript save" do
+      source = <<~PS
+        7 8 translate save 2 2 scale save gsave [1 0 0 1 3 4] concat
+        0 0 5 5 rectfill restore 1 1 2 2 rectfill restore 0 0 1 1 rectfill
+      PS
+      pdf = Eikogram::Svg::Ps.from_content(source).to_pdf
+      expect(stream(pdf)).to start_with("1 0 0 1 7 8 cm\nq\n2 0 0 2 0 0 cm\nq\nq\n1 0 0 1 3 4 cm\n")
+      expect(stream(pdf)).to end_with("0 0 5 5 re\nf\nQ\nQ\n1 1 2 2 re\nf\nQ\n0 0 1 1 re\nf\n")
+      expect(pdf.losses).to be_empty
+    end
+
+    it "keeps the save available for restore after a grestore at the save boundary" do
+      source = "save 10 10 translate grestore 0 0 1 1 rectfill 5 5 translate restore 1 1 2 2 rectfill"
+      pdf = Eikogram::Svg::Ps.from_content(source).to_pdf
+      expect(stream(pdf)).to include("Q\nq\n0 0 1 1 re\nf\n1 0 0 1 5 5 cm\nQ\n1 1 2 2 re\nf")
+      expect(pdf.losses).to be_empty
+    end
+
+    it "rotates a horizontal EPS rectangle counterclockwise around the translated origin" do
+      source = "50 50 translate 90 rotate 0 0 40 5 rectfill"
+      pdf = Eikogram::Svg::Eps.from_content(source).to_pdf
+      expect(stream(pdf)).to eq("0 1 -1 0 50 50 cm\n0 0 40 5 re\nf\n")
+      expect(pdf.losses).to be_empty
+    end
+
+    it "uses degrees for a negative rotation through a drawing alias" do
+      pdf = Eikogram::Svg::Ps.from_content("/r { rotate } bind def -30 r 0 0 40 5 rectfill").to_pdf
+      matrix = stream(pdf).lines.first.split
+      expect(matrix.pop).to eq("cm")
+      expect(matrix.map { |value| Float(value).round(12) }).to eq([0.866025403784, -0.5, 0.5, 0.866025403784, 0, 0])
+      expect(pdf.losses).to be_empty
+    end
+
+    %w[scale translate].each do |operation|
+      it "rejects a non-finite matrix produced by composing scale and #{operation}" do
+        source = "1e200 1e200 scale 1e200 1e200 #{operation} 0 0 5 5 rectfill"
+        expect { Eikogram::Svg::Ps.from_content(source).to_pdf }
+          .to raise_error(Eikogram::Svg::ParsingError, /Non-finite PostScript transform/)
+      end
+    end
+
+    it "rejects overflow when transforming an existing point into new coordinates" do
+      source = "10 10 moveto 1e-308 1 scale 20 20 lineto stroke"
+      expect { Eikogram::Svg::Ps.from_content(source).to_pdf }
+        .to raise_error(Eikogram::Svg::ParsingError, /Non-finite PostScript transform/)
+    end
+
     it "keeps existing path points fixed when the coordinate system changes" do
       source = "10 10 moveto 5 5 translate 2 2 scale 5 0 rlineto stroke"
       pdf = Eikogram::Svg::Ps.from_content(source).to_pdf

@@ -8,19 +8,19 @@
 # The eikogram super-model and the eikogram-svg format model moved to their
 # own repositories (eikogram/eikogram-svg-ruby#192) and are consumed here as
 # crates.io dependencies:
-#   eikogram        — https://github.com/eikogram/eikogram-rs (crates.io 0.1.2)
+#   eikogram        — https://github.com/eikogram/eikogram-rs (crates.io 0.1.3)
 #   eikogram-svg    — https://github.com/eikogram/eikogram-svg-rs (crates.io 0.2.2)
 # Both publish via their own release.yml (crates.io Trusted Publishing).
 #
 # Crates:
-#   lens-core       — the diagnostics-v1 report model shared by the Rust
-#                     conformance lenses (claricle/claricle#172), mirroring
-#                     the claricle/lens_core Ruby gem
 #   claricle        — the hub: the unified conversion entry point
 #                     (claricle::convert) and conformance entry point
 #                     (claricle::conform); composes the vector format
 #                     projections (SVG, EMF, CGM, PDF) through eikogram and
-#                     the raster lane (PNG, DIB) through eikopixel
+#                     the raster lane (PNG, DIB) through eikopixel. The
+#                     diagnostics-v1 report model is eikogram::diagnostics
+#                     and the PDF/CGM conformance lenses are the `conform`
+#                     modules of eikogram-pdf / eikogram-cgm (crates.io).
 #   emf88-parity    — the byte-parity acceptance harness (the emf#88 gate)
 #   emf90-parity    — the round-trip acceptance harness (the emf#90 gate)
 #   claricle-ffi    — the one C ABI over the claricle hub models: the
@@ -34,7 +34,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/lens-core",
     "crates/claricle",
     "crates/emf88-parity",
     "crates/emf90-parity",
@@ -45,10 +44,3 @@ members = [
 # eikogram and eikogram-svg are consumed from crates.io (published from
 # eikogram-rs / eikogram-svg-rs); the registry unifies one eikogram::Drawing
 # through all the format models (eikogram-emf declares eikogram ^0.1.0).
-
-# The standalone Rust conformance lenses return lens_core::Report from the
-# diagnostics-v1 model. They pin lens-core by git rev until it is published;
-# this workspace patch resolves that git dependency to the workspace member
-# so the hub and the lenses share one lens_core::Report type.
-[patch."https://github.com/eikogram/eikogram-svg-ruby"]
-lens-core = { path = "crates/lens-core" }

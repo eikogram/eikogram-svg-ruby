@@ -15,8 +15,9 @@ loud).
 
 ## Conformance
 
-`claricle::conform` composes the standalone Rust conformance lenses and
-returns the diagnostics-v1 `lens_core::Report` (claricle/claricle#172):
+`claricle::conform` composes the Rust conformance lenses folded into the
+format crates (`eikogram_pdf::conform`, `eikogram_cgm::conform`) and returns
+the diagnostics-v1 `lens_core::Report` (claricle/claricle#172):
 
 ```rust
 let report = claricle::conform(input, Format::Pdf, Some("pdfa4"))?;
@@ -28,15 +29,16 @@ for diagnostic in report.diagnostics() {
 
 | format | Rust lens | profiles (default) |
 |---|---|---|
-| `pdf` | `eikogram-pdf-conform` | `pdfa4`, `pdfua2`, `wtpdf` (`structural`) |
-| `cgm` | `eikogram-cgm-conform` | `webcgm21` (`webcgm21`) |
+| `pdf` | `eikogram-pdf` (`conform` module) | `pdfa4`, `pdfua2`, `wtpdf` (`structural`) |
+| `cgm` | `eikogram-cgm` (`conform` module) | `webcgm21` (`webcgm21`) |
 
 `profile: None` runs the lens's default profile. A format with no Rust
 conformance lens (SVG, EMF, PostScript, PNG, DIB, QR) answers
 `Error::NoConformLens` — never a fake pass; an undefined profile answers
 `Error::UnknownProfile`, and unparseable bytes `Error::Decode`. The report
-is the same diagnostics-v1 model the Ruby lens gems return
-(`claricle/lens_core`).
+is the diagnostics-v1 model of `eikogram::diagnostics` (formerly the
+standalone lens-core crate), re-exported here as `claricle::lens_core`; it
+is the same wire model the Ruby lens gems return (`claricle/lens_core`).
 
 ## Format coverage
 
@@ -62,9 +64,9 @@ Every ordered vector pair composes `source -> Drawing -> target` through the
 |--------|---------------------------|-----------------------------|
 | `svg`  | `eikogram-svg` (`SvgSource`, the emfsvg-parity ingest) | `eikogram-svg` (`Document::from_drawing`, `EmfsvgSvgBuilder` profile) |
 | `emf`  | `eikogram-emf` 0.1.0 | `eikogram-emf` 0.1.0 (`drawing_to_emf`) |
-| `cgm`  | `eikogram-cgm` 0.1.0 (binary and clear-text encodings) | `eikogram-cgm` 0.1.0 |
-| `pdf`  | `eikogram-pdf` 0.1.0 (first page) | `eikogram-pdf` 0.1.0 (`drawing_to_document`, `to_bytes`) |
-| `ps`   | `eikogram-postscript` 0.1.1 (PS/EPS source, first page) | `eikogram-postscript` 0.1.1 (`drawing_to_postscript`) |
+| `cgm`  | `eikogram-cgm` 0.1.2 (binary and clear-text encodings) | `eikogram-cgm` 0.1.2 |
+| `pdf`  | `eikogram-pdf` 0.1.2 (first page) | `eikogram-pdf` 0.1.2 (`drawing_to_document`, `to_bytes`) |
+| `ps`   | `eikogram-postscript` 0.1.3 (PS/EPS source, first page) | `eikogram-postscript` 0.1.3 (`drawing_to_postscript`) |
 
 ### Raster lane (`png`, `dib`)
 
@@ -73,7 +75,7 @@ published `eikopixel-png` 0.2.0 and `eikopixel-dib` 0.1.0 format models
 (`ToSurface` / `FromSurface`).
 
 Every vector source (`svg`, `emf`, `cgm`, `pdf`, `ps`) -> `png` / `dib` composes
-`source -> Drawing -> Surface -> target` through the `eikogram` 0.1.1
+`source -> Drawing -> Surface -> target` through the `eikogram` 0.1.3
 rasterization lane (`eikogram::raster::rasterize`, the `raster` feature) at
 scale 1.0 with a transparent background: the `eikogram-svg`/`eikogram-emf`/
 `eikogram-cgm`/`eikogram-pdf`/`eikogram-postscript` drawing projection, then the

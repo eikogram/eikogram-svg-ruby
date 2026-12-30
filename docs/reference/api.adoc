@@ -56,7 +56,8 @@ The base class of every image object.
 == Eikogram::Svg::Vector
 
 The base class of vector content. It adds `from_datauri(uri)`, `mime`, `width`,
-`height` and `to_uri`. Its concrete subclass in this gem is `Eikogram::Svg::Svg`.
+`height` and `to_uri`. The SVG model provides intrinsic dimensions and SVG
+data URI support. The other input classes provide PDF conversion.
 
 == Eikogram::Svg::Svg
 
@@ -88,10 +89,32 @@ The SVG document model.
 |Renders to an `Eikogram::Svg::Png` through `svgpng`. See link:png/[PNG output].
 
 |`Svg#to_pdf(fonts: {})`
-|Renders to an `Eikogram::Svg::Pdf` through `eikogram-pdf`.
+|Renders to an `Eikogram::Svg::Pdf` through `Eikogram::Svg::Pdf::Renderer`.
 
 |`Svg#to_uri`
 |Encodes the SVG as a `data:image/svg+xml` URI (an `Eikogram::Svg::Datauri`).
+|===
+
+== EMF, EPS, PS and CGM inputs
+
+Each class accepts `from_path(path)` or `from_content(bytes)`. Its `to_pdf`
+method returns an `Eikogram::Svg::Pdf` directly from the parsed input.
+
+[cols="2,3",options="header"]
+|===
+|Method|PDF content
+
+|`Eikogram::Svg::Emf#to_pdf`
+|The drawing described by the EMF records.
+
+|`Eikogram::Svg::Eps#to_pdf`
+|The encapsulated PostScript drawing.
+
+|`Eikogram::Svg::Ps#to_pdf`
+|The first page of the PostScript program.
+
+|`Eikogram::Svg::Cgm#to_pdf`
+|One page per picture in a binary or clear-text CGM metafile.
 |===
 
 == Eikogram::Svg::Datauri
@@ -122,8 +145,7 @@ embeds the PNG bytes as an `<image>` element.
 == Eikogram::Svg::Pdf
 
 Wraps PDF bytes. `Pdf#mime` is `"application/pdf"`; `Pdf#losses` returns the
-`Eikogram::Svg::Pdf::LossReport` of SVG constructs that the renderer did not
-carry.
+`Eikogram::Svg::Pdf::LossReport` of source constructs omitted from the PDF.
 
 == Eikogram::Svg::Publish
 
@@ -254,7 +276,7 @@ Each pipeline retains the collision map as it existed at construction. The first
 
 == Eikogram::Svg::FileMagic
 
-`FileMagic.detect(path)` returns `:eps`, `:ps`, `:emf`, `:png`, `:svg` or
+`FileMagic.detect(path)` returns `:eps`, `:ps`, `:emf`, `:png`, `:cgm`, `:svg` or
 `nil` from the bytes of the file. See link:../features/format-detection/[Format detection].
 
 == Eikogram::Svg::FontManifest

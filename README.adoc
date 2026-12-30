@@ -17,9 +17,8 @@ conversion routing (EMF, EPS, PS and SVG between one another) lives in the
 requiring `eikogram/svg`. See
 https://github.com/eikogram/eikogram-svg-ruby/issues/159[eikogram/eikogram-svg-ruby#159].
 
-Since 0.14.0 the gem no longer carries the pairwise vector conversion layer
-(`Eikogram::Svg::Emf`, `Eikogram::Svg::Eps`, `Eikogram::Svg::Ps` and the
-`to_emf`/`to_eps`/`to_ps` methods); that layer is part of the `claricle` hub gem.
+The pairwise vector conversion layer moved to `claricle` in 0.14.0.
+The Ruby API here accepts EMF, EPS, PS and CGM for PDF output only.
 
 The SOTA roadmap (strict mode, JSON batch diagnostics, benchmarks and the other
 roadmap features) is developed in `claricle`, not in `eikogram-svg`. Follow
@@ -36,6 +35,7 @@ Eikogram::Svg is the Ruby SVG library. It provides:
 * SVG manipulation (ID and class suffixing, namespace binding, subtree
   grafting, a serialized transform pipeline, and SVG mapping into XML or HTML);
 * PNG and PDF output from SVG;
+* direct PDF output from EMF, EPS, PS and CGM in Ruby;
 * a publication pipeline (`Eikogram::Svg::Publish`) that writes the outputs a
   publication target needs together with a conformance receipt;
 * the embedded SVG conformance lens (`Eikogram::Svg::Conform`,
@@ -55,9 +55,14 @@ Eikogram::Svg is written in Ruby. It owns the SVG model and manipulation.
 Output formats are provided by:
 
 * `svgpng ~> 0.1.0` (SVG -> PNG)
-* `eikogram-pdf` (SVG -> PDF)
+* `eikogram-pdf` (PDF output), with `eikogram-emf`, `eikogram-postscript`
+  and `eikogram-cgm` to parse the additional PDF inputs.
 
-Cross-format conversions (EMF/EPS/PS) live in the claricle hub gem.
+Use the `claricle` hub gem for conversions between input formats.
+
+PDF output requires `eikogram-pdf` 0.8.17 or later. Its projection adapters
+handle EMF, PostScript and CGM. Eikogram::Svg extends them to preserve
+PostScript transforms, drawing aliases and smooth CGM circles.
 
 PNG rendering uses the prebuilt native artifact in the platform-specific
 `svgpng` package; it requires no separately installed renderer or compiler.
@@ -105,7 +110,7 @@ file extension) (default: writes to a current directory by the input filename
 with an extension changed to a desired format)
 
 The input format is detected from the file content, not from the file name.
-The supported conversions are:
+The CLI supports the following conversions:
 
 [cols="1,3",options="header"]
 |===
@@ -479,10 +484,17 @@ data-URI API.
 ----
 pdf = Eikogram::Svg::Svg.from_path("diagram.svg").to_pdf
 pdf.write("diagram.pdf").path
+
+pdf = Eikogram::Svg::Cgm.from_path("drawing.cgm").to_pdf
+pdf.write("drawing.pdf")
+pdf.losses.each { |loss| warn "#{loss.construct} — #{loss.reason}" }
 ----
 
-The current PDF renderer emits a single page sized from the SVG viewport; it
-does not yet paint SVG child elements.
+SVG uses `Eikogram::Svg::Pdf::Renderer` and sizes the page from the viewport.
+EMF, EPS, PS and CGM use the corresponding `Eikogram::Pdf::Projection`
+adapters directly. EPS and PS share the PostScript adapter, which draws
+the first page. CGM accepts binary and clear-text metafiles and writes one
+page per picture. Check `pdf.losses` for unsupported source constructs.
 
 
 ==== PNG safety, errors, and conformance
@@ -566,19 +578,22 @@ those bytes and does not depend on transform pipeline internals.
 
 ==== What is supported?
 
-The gem's model class is `Eikogram::Svg::Svg`, which represents an SVG
-document. Its output methods are:
+The Ruby API supports the following conversions:
 
-[cols="1,4",options="header"]
+[cols="1,3,2",options="header"]
 |===
-|Class |Methods
-|`Eikogram::Svg::Svg` |`to_png`, `to_pdf`, `content`, `write`, `width`, `height`, `to_uri`
+|Input |Class |Conversion methods
+|SVG |`Eikogram::Svg::Svg` |`to_png`, `to_pdf`
+|EMF |`Eikogram::Svg::Emf` |`to_pdf`
+|EPS |`Eikogram::Svg::Eps` |`to_pdf`
+|PS |`Eikogram::Svg::Ps` |`to_pdf`
+|CGM |`Eikogram::Svg::Cgm` |`to_pdf`
 |===
 
-The legacy conversion methods (`to_eps`, `to_ps`, `to_emf`) and the `Emf`,
-`Eps` and `Ps` classes were removed in 0.14.0. Cross-format conversion lives
-in the `claricle` hub gem:
-https://github.com/claricle/claricle[claricle/claricle].
+Each class accepts `from_path` and `from_content`. SVG also provides
+`content`, `write`, `width`, `height` and `to_uri`.
+For EPS, PS and EMF output, use the
+https://github.com/claricle/claricle[claricle hub gem].
 
 An SVG document can be instantiated in several ways:
 

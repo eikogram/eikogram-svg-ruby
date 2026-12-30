@@ -27,10 +27,11 @@ module Eikogram
       end
 
       def detect
-        beginning = header
+        # Read a single binary prefix for both text and binary signatures.
+        beginning = File.read(@path, 4096, mode: "rb").to_s
 
         eps_slice = beginning.byteslice(0, EPS_30_MAGIC.size)
-        Eikogram::Svg.ui.debug("File magic is '#{to_bytes(beginning)}' of '#{@path}'.")
+        Eikogram::Svg.ui.debug("File magic is '#{to_bytes(beginning.byteslice(0, 100))}' of '#{@path}'.")
 
         return :eps if [EPS_30_MAGIC, EPS_31_MAGIC].include?(eps_slice)
 
@@ -41,27 +42,38 @@ module Eikogram
 
         return :png if beginning.start_with?(PNG_MAGIC)
 
-        :svg if contain_svg_tag?
+        return :cgm if cgm?(beginning)
+
+        :svg if beginning.include?("<svg")
       end
 
       private
 
-      # File.read returns nil, not "", for an empty file.
-      def header
-        File.read(@path, 100, mode: "rb") || "".b
+      def cgm?(beginning)
+        # Binary BEGIN METAFILE has class 0, id 1 and five length bits.
+        return binary_cgm?(beginning) if beginning.match?(/\A\x00[\x20-\x3f]/)
+
+        name = beginning[/\A[\s_$]*(?:%[^%]*%[\s_$]*)*(b[\w$]*)/i, 1]
+        return false unless name
+
+        require "eikogram-cgm"
+        names = Eikogram::Cgm::ClearText::Names
+        names.lookup(name) == names.lookup("BEGMF")
+      end
+
+      def binary_cgm?(beginning)
+        require "eikogram-cgm"
+        # Only the next header must fit in the prefix. A class 1 descriptor
+        # can span many partitions, or BEGIN PICTURE can follow immediately.
+        first = Eikogram::Cgm.parse(beginning).elements.first
+        return false unless first && !first.decode_error
+
+        header = beginning.unpack1("n", offset: first.wire.bytesize)
+        header && (header >> 12 == 1 || header >> 5 == 3)
       end
 
       def to_bytes(str)
         str.unpack("c*").map { |e| "\\x#{e.to_s(16).rjust(2, '0')}" }.join
-      end
-
-      # The sniffed bytes are the file's, not the platform's idea of a text
-      # file: a text-mode read translates CRLF and, on Windows, stops at the
-      # first Ctrl-Z byte, so a binary prefix would not be seen as it lies.
-      def contain_svg_tag?
-        content = File.read(@path, 4096, mode: "rb").to_s
-
-        :svg if content.include?("<svg")
       end
     end
   end

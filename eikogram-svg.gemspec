@@ -18,7 +18,8 @@ Gem::Specification.new do |spec|
     x86_64-linux, aarch64-linux, x86_64-linux-musl, aarch64-linux-musl and
     x64-mingw-ucrt (or to PDF via eikogram-pdf). Its portable shell package
     preserves installation elsewhere and reports unsupported PNG output.
-    Cross-format conversions (EMF/EPS/PS) live in the claricle hub gem.
+    EMF, EPS, PS and CGM inputs can also be projected directly to PDF.
+    Conversions between vector input formats live in the claricle hub gem.
   DESCRIPTION
 
   spec.homepage = "https://github.com/eikogram/eikogram-svg-ruby"
@@ -54,7 +55,10 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "base64"
   spec.add_dependency "crass", "~> 1.0", ">= 1.0.7"
-  spec.add_dependency "eikogram-pdf", ">= 0.8.14"
+  spec.add_dependency "eikogram-cgm", "~> 0.1.3"
+  spec.add_dependency "eikogram-emf", "~> 0.2.5"
+  spec.add_dependency "eikogram-pdf", ">= 0.8.17"
+  spec.add_dependency "eikogram-postscript", "~> 0.2.5"
   spec.add_dependency "image_size", ">= 3.2.0"
   spec.add_dependency "lens_core", "~> 0.1"
   spec.add_dependency "leptris", "~> 1.10.1", "!= 1.10.21.0"

@@ -21,13 +21,13 @@ hub gem owns it.
 
 Eikogram::Svg owns the SVG document model, SVG manipulation and transforms,
 PNG output through `svgpng`, PDF output through `eikogram-pdf`, the `Publish`
-pipeline, and the embedded SVG conformance lens. The gem reads SVG input only;
-PNG and PDF are output-only.
+pipeline, and the embedded SVG conformance lens. The Ruby API also accepts
+EMF, EPS, PS and CGM for PDF output.
 
 == Conversion
 
-link:conversion/[Conversion] states what the gem converts (SVG to PNG and SVG
-to PDF) and points cross-format conversion to the claricle hub gem.
+link:conversion/[Conversion] lists the Ruby and command-line inputs for
+PNG and PDF output and explains when to use the claricle hub gem.
 
 == Format detection
 

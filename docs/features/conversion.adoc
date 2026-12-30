@@ -10,26 +10,33 @@ This page states what Eikogram::Svg converts and where cross-format conversion l
 
 == Purpose
 
-This page answers two questions. The first is which output formats Eikogram::Svg
-produces from an SVG document. The second is where a caller finds the conversion
-between EMF, EPS, PS and SVG, which is no longer part of this gem.
+Use the Ruby API to render SVG to PNG or PDF and to convert EMF, EPS, PS
+and CGM directly to PDF. The `eikogram-svg` command accepts SVG input only.
 
 == What Eikogram::Svg converts
 
-Eikogram::Svg converts an SVG document to two output formats:
-
 [cols="1,3",options="header"]
 |===
-|Input format|Output formats
+|Input format|Ruby conversion methods
 
-|`svg`
-|`png` (via `svgpng`), `pdf` (via `eikogram-pdf`)
+|SVG
+|`Eikogram::Svg::Svg#to_png`, `Eikogram::Svg::Svg#to_pdf`
+
+|EMF
+|`Eikogram::Svg::Emf#to_pdf`
+
+|EPS
+|`Eikogram::Svg::Eps#to_pdf`
+
+|PostScript
+|`Eikogram::Svg::Ps#to_pdf`
+
+|CGM (binary or clear text)
+|`Eikogram::Svg::Cgm#to_pdf`
 |===
 
-Both output formats are output-only: neither a PNG file nor a PDF file is
-accepted as an input. The command line detects the input format from the file
-content with `Eikogram::Svg::FileMagic.detect` and refuses any input that is
-not SVG with exit status 2.
+The command line detects the input format with `Eikogram::Svg::FileMagic.detect`
+and exits with status 2 for any input other than SVG.
 
 [source,sh]
 ----
@@ -44,20 +51,17 @@ require "eikogram/svg"
 svg = Eikogram::Svg::Svg.from_path("diagram.svg")
 svg.to_png.write("diagram.png").path
 svg.to_pdf.write("diagram.pdf").path
+
+pdf = Eikogram::Svg::Cgm.from_path("drawing.cgm").to_pdf
+pdf.write("drawing.pdf")
+pdf.losses.each { |loss| warn "#{loss.construct} — #{loss.reason}" }
 ----
 
 == Cross-format conversion lives in claricle
 
-Version 0.14.0 removed the conversion layer from Eikogram::Svg. The
-`Eikogram::Svg::Emf`, `Eikogram::Svg::Eps` and `Eikogram::Svg::Ps` classes and
-the `to_emf`, `to_eps` and `to_ps` methods no longer exist; requiring them
-raises `NameError`.
-
-Conversions between EMF, EPS, PS and SVG live in the
-https://github.com/claricle/claricle[claricle] hub gem, which provides the
-`claricle convert` command and the `Claricle.convert` Ruby API. A caller who
-needs one of those conversions installs the `claricle` gem instead of
-`eikogram-svg`.
+Version 0.14.0 removed `to_emf`, `to_eps` and `to_ps`. For conversions
+between EMF, EPS, PS and SVG, use the https://github.com/claricle/claricle[claricle]
+hub gem through `claricle convert` or `Claricle.convert`.
 
 == The publication pipeline
 

@@ -21,10 +21,14 @@ introduction.
 ----
 Eikogram::Svg::Image
   ├── Eikogram::Svg::Vector
-  │   └── Eikogram::Svg::Svg
+  │   ├── Eikogram::Svg::Svg
+  │   ├── Eikogram::Svg::Emf
+  │   ├── Eikogram::Svg::Ps
+  │   │   └── Eikogram::Svg::Eps
+  │   ├── Eikogram::Svg::Cgm
+  │   └── Eikogram::Svg::Pdf
   ├── Eikogram::Svg::Datauri
-  ├── Eikogram::Svg::Png
-  └── Eikogram::Svg::Pdf
+  └── Eikogram::Svg::Png
 ----
 
 `Eikogram::Svg::Image` owns the lifecycle that every image shares: `content`,
@@ -34,13 +38,16 @@ an argument writes to a temporary file on the first call and reuses that path
 on later calls.
 
 `Eikogram::Svg::Vector` is the base class of vector content. It adds
-`from_datauri`, `mime`, `to_uri`, `width` and `height`. Its only concrete
-subclass in this gem is `Eikogram::Svg::Svg`.
+`from_datauri`, `mime`, `to_uri`, `width` and `height`.
 
 `Eikogram::Svg::Svg` is the SVG document model. It is built with `from_path`,
 `from_content`, `from_datauri`, `from_node` or `new`. It renders PNG with
 `to_png` and PDF with `to_pdf`, and it reports its intrinsic `width` and
 `height` from the root attributes or the `viewBox`.
+
+`Eikogram::Svg::Emf`, `Eikogram::Svg::Eps`, `Eikogram::Svg::Ps` and
+`Eikogram::Svg::Cgm` accept `from_path` or `from_content` for direct PDF
+output with `to_pdf`. EPS shares the PostScript implementation.
 
 `Eikogram::Svg::Datauri` wraps a `data:image/svg+xml` URI. `to_vector` decodes
 it to a `Eikogram::Svg::Svg`, and `from_vector` encodes an SVG object back to a
@@ -91,12 +98,11 @@ three executable profiles (`graft`, `svg_cleanup`, `graft_then_svg_cleanup`).
 `Eikogram::Svg::FileMagic.detect(path)` reads the first bytes of a file and
 returns a format symbol.
 
-== What is not a concept of this gem
+== Conversion between vector formats
 
-The `Eikogram::Svg::Emf`, `Eikogram::Svg::Eps` and `Eikogram::Svg::Ps` classes
-and the `to_emf`/`to_eps`/`to_ps` conversion methods belong to versions before
-0.14.0. Cross-format conversion is provided by the
-https://github.com/claricle/claricle[claricle] hub gem.
+For conversions between EMF, EPS, PS and SVG, use the
+https://github.com/claricle/claricle[claricle] hub gem. Version 0.14.0
+removed the `to_emf`, `to_eps` and `to_ps` methods from Eikogram::Svg.
 
 == Next steps
 

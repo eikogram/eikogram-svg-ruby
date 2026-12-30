@@ -29,17 +29,17 @@ returns a symbol that names the format.
 == The method and its result
 
 `Eikogram::Svg::FileMagic.detect(path)` accepts one argument, which is a path
-to a file. The method returns one of six values.
+to a file. It checks up to 4096 bytes and returns the first matching result.
 
 [cols="2,3",options="header"]
 |===
 |Result|Condition that produces it
 
 |`:eps`
-|The first 30 bytes of the file are the EPS signature, `%!PS-Adobe-3.0 EPSF-3.0` or `%!PS-Adobe-3.1 EPSF-3.0`.
+|The file begins with `%!PS-Adobe-3.0 EPSF-3.0` or `%!PS-Adobe-3.1 EPSF-3.0`.
 
 |`:ps`
-|The first 17 bytes of the file are the PostScript signature, `%!PS-Adobe-3.0`, and the EPS test did not match.
+|The file begins with `%!PS-Adobe-3.0` and the EPS test did not match.
 
 |`:emf`
 |The file begins with the four-byte EMF signature.
@@ -47,11 +47,14 @@ to a file. The method returns one of six values.
 |`:png`
 |The file begins with the eight-byte PNG signature.
 
+|`:cgm`
+|Clear-text CGM starts with a BEGIN METAFILE command such as `BEGMF`, optionally after whitespace or comments. Binary CGM starts with a BEGIN METAFILE element followed by the header of a metafile descriptor or BEGIN PICTURE.
+
 |`:svg`
 |The first 4096 bytes of the file contain the text `<svg`, and no earlier test matched.
 
 |`nil`
-|No test matched, which means that the file is not a drawing of a format that the detector knows.
+|No signature matched in the bytes examined.
 |===
 
 The method takes a path and not a string of content. A caller who holds the
@@ -59,16 +62,13 @@ bytes of a drawing without a file writes those bytes to a temporary file before
 detecting their format, or passes them to the factory method of the class that
 the caller already knows.
 
-The detector recognises the signatures of the vector family even though
-Eikogram::Svg itself accepts only SVG input; the `claricle` hub gem uses the
-same vocabulary. The `eikogram-svg` command line accepts `:svg` and refuses the
-other formats with exit status 2 and the message that lists the supported
-input formats.
+The Ruby API accepts SVG, EMF, EPS, PS and CGM for PDF output. The
+`eikogram-svg` command line accepts `:svg` and refuses the other formats
+with exit status 2.
 
 == The signatures
 
-The signatures are byte strings, and each of them is a declared constant of
-`Eikogram::Svg::FileMagic`.
+`Eikogram::Svg::FileMagic` defines constants for the fixed byte signatures.
 
 [cols="2,3",options="header"]
 |===
@@ -84,19 +84,18 @@ The signatures are byte strings, and each of them is a declared constant of
 |`%!PS-Adobe-3.0`
 
 |`EMF_MAGIC`
-|Four bytes of value 1, the EMF record type of the header record
+|`01 00 00 00` in hexadecimal, the little-endian EMF header record type
 
 |`PNG_MAGIC`
 |The eight-byte PNG signature
 |===
 
-The order of the tests is the order of the table in the previous section: the
-EPS test runs first, then the PS test, then the binary tests, and the SVG test
-runs last because it reads 4096 bytes rather than a fixed prefix.
+After checking these signatures, the detector uses `eikogram-cgm` to
+recognise CGM. It searches for `<svg` last.
 
 == What the detection does not do
 
-The detector does not parse the file and does not validate it. A file that
+Detection does not validate the complete document. A file that
 begins with an SVG root tag and is malformed later is still reported as
 `:svg`; the malformed document is rejected by the SVG parser, or by the
 conformance lens, after detection. The detector also does not establish the

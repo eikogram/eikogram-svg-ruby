@@ -32,6 +32,18 @@ builds a single-page PDF document sized from the SVG viewport, records the SVG
 constructs that it does not carry in the `Eikogram::Svg::Pdf::LossReport`, and
 returns an `Eikogram::Svg::Pdf`.
 
+The other inputs use `eikogram-pdf` projections directly. Each method parses
+the source and passes the model to the corresponding projection.
+
+* `Eikogram::Svg::Emf#to_pdf` uses `Eikogram::Pdf::Projection::Emf`.
+* `Eikogram::Svg::Ps#to_pdf` and `Eikogram::Svg::Eps#to_pdf` share an extension
+  of `Eikogram::Pdf::Projection::PostScript` that handles transforms and drawing aliases.
+* `Eikogram::Svg::Cgm#to_pdf` extends `Eikogram::Pdf::Projection::Cgm` to draw
+  circles with cubic curves.
+
+`Pdf.from_projection` writes the document and records projection warnings
+in the returned PDF's `losses` report.
+
 == The conformance lens
 
 The SVG conformance lens is embedded as `Eikogram::Svg::Conform`. `Profiles`
@@ -42,18 +54,15 @@ converts a `ValidationResult` into the canonical `lens_core` report shape.
 
 == The cross-format transformers
 
-The `postsvg` and `emfsvg` transformers and the `Eikogram::Svg::Emf`,
-`Eikogram::Svg::Eps` and `Eikogram::Svg::Ps` classes were removed from
-Eikogram::Svg in 0.14.0. They are part of the
+The `postsvg` and `emfsvg` transformers moved to the
 https://github.com/claricle/claricle[claricle] hub gem, which provides
 conversions between EMF, EPS, PS and SVG through the `claricle convert` command
 and the `Claricle.convert` Ruby API.
 
 == What this architecture excludes
 
-Eikogram::Svg does not invoke an external conversion tool, and it does not
-rasterize through an intermediate format. PNG and PDF output are produced from
-the SVG model inside the Ruby process.
+PNG and PDF rendering run inside the Ruby process. The vector projections
+produce PDF directly, without an intermediate SVG or raster image.
 
 == See also
 

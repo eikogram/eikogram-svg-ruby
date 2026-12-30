@@ -37,8 +37,17 @@ The following gems are runtime dependencies of Eikogram::Svg, and one
 |`crass`
 |`~> 1.0`, at least 1.0.7. Parses the CSS selectors whose class names the SVG transforms suffix.
 
+|`eikogram-cgm`
+|`~> 0.1.3`. Parses binary and clear-text CGM for PDF output.
+
+|`eikogram-emf`
+|`~> 0.2.5`. Parses EMF records for PDF output.
+
 |`eikogram-pdf`
-|At least 0.8.14. Renders SVG to PDF documents.
+|`>= 0.8.17`. Writes PDF documents and provides the EMF, PostScript and CGM projections used alongside the SVG renderer.
+
+|`eikogram-postscript`
+|`~> 0.2.5`. Parses PS and EPS programs for PDF output.
 
 |`image_size`
 |At least 3.2.0. Reads the pixel dimensions of a rendered image.

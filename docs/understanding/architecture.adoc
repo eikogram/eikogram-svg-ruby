@@ -21,6 +21,10 @@ failure carries the class and the exit status that it does.
 Eikogram::Svg::Image
   ├── Eikogram::Svg::Vector
   │   ├── Eikogram::Svg::Svg
+  │   ├── Eikogram::Svg::Emf
+  │   ├── Eikogram::Svg::Ps
+  │   │   └── Eikogram::Svg::Eps
+  │   ├── Eikogram::Svg::Cgm
   │   └── Eikogram::Svg::Pdf
   ├── Eikogram::Svg::Png
   └── Eikogram::Svg::Datauri
@@ -28,7 +32,8 @@ Eikogram::Svg::Image
 
 `Image` owns the shared file lifecycle. `Vector` adds the vector properties
 (`mime`, `width`, `height`, `to_uri`, `from_datauri`). `Svg` is the SVG document
-model and the source of every render. `Png` and `Pdf` are the output wrappers.
+model and supports PNG and PDF output. `Emf`, `Ps`, `Eps` and `Cgm` support
+direct PDF output. `Png` and `Pdf` are the output wrappers.
 `Datauri` wraps an SVG data URI.
 
 The other public modules and classes of `Eikogram::Svg` are:

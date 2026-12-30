@@ -1,26 +1,19 @@
-# The vectory-rs workspace — the claricle hub and the format-model
-# acceptance harnesses (issue eikogram/eikogram-svg-ruby#143; architecture
-# ruling claricle/claricle#125).
+# The vectory-rs workspace — the claricle-ffi binding, the eikogram CLI and
+# the format-model acceptance harnesses (issue eikogram/eikogram-svg-ruby#143;
+# architecture ruling claricle/claricle#125).
 #
 # In-repo workspace (the emf-rs precedent): lives under vectory-rs/ inside the
 # eikogram-svg repository.
 #
-# The eikogram super-model and the eikogram-svg format model moved to their
-# own repositories (eikogram/eikogram-svg-ruby#192) and are consumed here as
-# crates.io dependencies:
+# The eikogram super-model, the eikogram-svg format model and the claricle hub
+# moved to their own repositories and are consumed here as crates.io
+# dependencies:
 #   eikogram        — https://github.com/eikogram/eikogram-rs (crates.io 0.1.3)
 #   eikogram-svg    — https://github.com/eikogram/eikogram-svg-rs (crates.io 0.2.2)
-# Both publish via their own release.yml (crates.io Trusted Publishing).
+#   claricle        — https://github.com/claricle/claricle-rs (crates.io 0.4.2)
+# Each publishes via its own release.yml (crates.io Trusted Publishing).
 #
 # Crates:
-#   claricle        — the hub: the unified conversion entry point
-#                     (claricle::convert) and conformance entry point
-#                     (claricle::conform); composes the vector format
-#                     projections (SVG, EMF, CGM, PDF) through eikogram and
-#                     the raster lane (PNG, DIB) through eikopixel. The
-#                     diagnostics-v1 report model is eikogram::diagnostics
-#                     and the PDF/CGM conformance lenses are the `conform`
-#                     modules of eikogram-pdf / eikogram-cgm (crates.io).
 #   emf88-parity    — the byte-parity acceptance harness (the emf#88 gate)
 #   emf90-parity    — the round-trip acceptance harness (the emf#90 gate)
 #   claricle-ffi    — the one C ABI over the claricle hub models: the
@@ -34,7 +27,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/claricle",
     "crates/emf88-parity",
     "crates/emf90-parity",
     "crates/claricle-ffi",

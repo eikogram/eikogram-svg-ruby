@@ -9,7 +9,8 @@ description = "The one C ABI over the claricle hub models: the eikogram-svg SVG 
 crate-type = ["cdylib"]
 
 [dependencies]
-claricle = { path = "../claricle" }
+# The hub crate, published from claricle/claricle-rs (crates.io 0.4.2).
+claricle = "0.4.2"
 eikogram-emf = "0.1.0"
 eikogram-svg = { version = "0.2.2" }
 serde = { version = "1", features = ["derive"] }

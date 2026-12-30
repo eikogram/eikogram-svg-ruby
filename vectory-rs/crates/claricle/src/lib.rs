@@ -20,8 +20,8 @@
 //! [`LossReport`] (faithful or loud).
 //!
 //! [`conform`] takes the bytes, the source [`Format`], and an optional
-//! profile, and runs the format's standalone Rust conformance lens
-//! (`eikogram-pdf-conform`, `eikogram-cgm-conform`) returning a
+//! profile, and runs the format's Rust conformance lens
+//! (`eikogram_pdf::conform`, `eikogram_cgm::conform`) returning a
 //! diagnostics-v1 [`lens_core::Report`]. A format with no Rust lens
 //! answers [`Error::NoConformLens`], never a fake pass.
 //!
@@ -48,8 +48,8 @@
 //! * **Vector (`Svg`, `Emf`, `Cgm`, `Pdf`, `Ps`)** — every ordered pair
 //!   composes `source -> Drawing -> target`: SVG through the `eikogram-svg`
 //!   projection, EMF through `eikogram-emf` 0.1.0, CGM through
-//!   `eikogram-cgm` 0.1.0, PDF through `eikogram-pdf` 0.1.0 (first page),
-//!   and PostScript (PS and EPS source) through `eikogram-postscript` 0.1.1
+//!   `eikogram-cgm` 0.1.2, PDF through `eikogram-pdf` 0.1.2 (first page),
+//!   and PostScript (PS and EPS source) through `eikogram-postscript` 0.1.3
 //!   (first page). CGM input accepts both the binary and the clear-text
 //!   encodings.
 //! * **Raster (`Png`, `Dib`)** — `Png <-> Dib` composes through the
@@ -122,11 +122,12 @@ use std::fmt;
 use eikomatrix_qr::QrMatrix;
 use eikopixel::{FromSurface, ToSurface};
 
+/// The diagnostics-v1 report model [`conform`] returns
+/// (`eikogram::diagnostics`; formerly the standalone lens-core crate).
+pub use eikogram::diagnostics as lens_core;
 pub use eikogram::{Drawing, FromDrawing, LossEntry, LossReport, ToDrawing};
 pub use eikogram_svg::eikogram::SvgSource;
 pub use eikogram_svg::{Document as SvgDocument, Error as SvgError, Profile as SvgProfile};
-/// The diagnostics-v1 report model [`conform`] returns.
-pub use lens_core;
 
 /// A supported vector/raster/matrix format on the hub's boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -356,9 +357,9 @@ pub fn supports(from: Format, to: Format) -> bool {
 /// returns a diagnostics-v1 [`lens_core::Report`].
 ///
 /// `profile` names the profile to check; `None` runs the lens's default
-/// profile. The lenses composed are the standalone `eikogram-pdf-conform`
-/// (profiles `pdfa4`, `pdfua2`, `wtpdf`; default `structural`) and
-/// `eikogram-cgm-conform` (profile `webcgm21`; default).
+/// profile. The lenses composed are `eikogram_pdf::conform` (profiles
+/// `pdfa4`, `pdfua2`, `wtpdf`; default `structural`) and
+/// `eikogram_cgm::conform` (profile `webcgm21`; default).
 ///
 /// # Errors
 ///
@@ -373,24 +374,24 @@ pub fn conform(
 ) -> Result<lens_core::Report, Error> {
     match from {
         Format::Pdf => {
-            eikogram_pdf_conform::validate(bytes, profile).map_err(|error| match error {
-                eikogram_pdf_conform::Error::Decode(detail) => Error::Decode {
+            eikogram_pdf::conform::validate(bytes, profile).map_err(|error| match error {
+                eikogram_pdf::conform::Error::Decode(detail) => Error::Decode {
                     format: from,
                     detail,
                 },
-                eikogram_pdf_conform::Error::UnknownProfile { name } => Error::UnknownProfile {
+                eikogram_pdf::conform::Error::UnknownProfile { name } => Error::UnknownProfile {
                     format: from,
                     profile: name,
                 },
             })
         }
         Format::Cgm => {
-            eikogram_cgm_conform::validate(bytes, profile).map_err(|error| match error {
-                eikogram_cgm_conform::Error::Decode(detail) => Error::Decode {
+            eikogram_cgm::conform::validate(bytes, profile).map_err(|error| match error {
+                eikogram_cgm::conform::Error::Decode(detail) => Error::Decode {
                     format: from,
                     detail,
                 },
-                eikogram_cgm_conform::Error::UnknownProfile { name } => Error::UnknownProfile {
+                eikogram_cgm::conform::Error::UnknownProfile { name } => Error::UnknownProfile {
                     format: from,
                     profile: name,
                 },
@@ -405,8 +406,8 @@ pub fn conform(
 /// The profile argument names the Rust conform lens defines for `format`.
 fn conform_profiles(format: Format) -> Vec<&'static str> {
     match format {
-        Format::Pdf => eikogram_pdf_conform::known_profiles(),
-        Format::Cgm => vec![eikogram_cgm_conform::PROFILE_NAME],
+        Format::Pdf => eikogram_pdf::conform::known_profiles(),
+        Format::Cgm => vec![eikogram_cgm::conform::PROFILE_NAME],
         Format::Svg | Format::Emf | Format::Ps | Format::Png | Format::Dib | Format::Qr => {
             Vec::new()
         }

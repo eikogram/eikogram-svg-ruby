@@ -427,8 +427,8 @@ fn formats_lists_every_format_with_its_validator_and_profiles() {
         "cgm",
         "emf",
         "postscript",
-        "eikogram-pdf-conform",
-        "eikogram-cgm-conform",
+        "eikogram-pdf::conform",
+        "eikogram-cgm::conform",
         "pdfa4, pdfua2, wtpdf",
         "eikogram-svg-conform",
     ] {

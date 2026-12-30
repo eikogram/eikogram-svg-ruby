@@ -16,13 +16,14 @@ eikogram --version
 `validate` detects each file's format from its bytes — SVG, PDF, CGM
 (binary or clear text), EMF, PostScript/EPS — and runs the Rust validator
 that exists for that format. PDF and CGM run through `claricle::conform`
-over the standalone conformance lens crates and consume their
-diagnostics-v1 reports:
+over the conformance lenses folded into the `eikogram-pdf` and
+`eikogram-cgm` format crates (`eikogram_pdf::conform`,
+`eikogram_cgm::conform`) and consume their diagnostics-v1 reports:
 
 | Format | Rust validator | Profiles |
 |---|---|---|
-| PDF | `eikogram-pdf-conform` (via `claricle::conform`) | `pdfa4`, `pdfua2`, `wtpdf` |
-| CGM | `eikogram-cgm-conform` (via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
+| PDF | `eikogram-pdf::conform` (via `claricle::conform`) | `pdfa4`, `pdfua2`, `wtpdf` |
+| CGM | `eikogram-cgm::conform` (via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
 | SVG | none yet — the Ruby gem `eikogram-svg-conform` validates SVG | — |
 | EMF | none yet — the Ruby gem `eikogram-emf` has `Eikogram::Emf::Conformance` | — |
 | PostScript/EPS | none yet — the Ruby gem `eikogram-postscript` has `Eikogram::Postscript.validate` | — |

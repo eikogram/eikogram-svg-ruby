@@ -7,8 +7,8 @@
 //!
 //! | format | Rust validator | profiles |
 //! |---|---|---|
-//! | `pdf` | `eikogram-pdf-conform` (via `claricle::conform`) | `pdfa4`, `pdfua2`, `wtpdf` |
-//! | `cgm` | `eikogram-cgm-conform` (via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
+//! | `pdf` | `eikogram-pdf` (`conform`, via `claricle::conform`) | `pdfa4`, `pdfua2`, `wtpdf` |
+//! | `cgm` | `eikogram-cgm` (`conform`, via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
 //! | `svg` | none yet — the Ruby gem `eikogram-svg-conform` | — |
 //! | `emf` | none yet — the Ruby gem `eikogram-emf` | — |
 //! | `postscript` | none yet — the Ruby gem `eikogram-postscript` | — |
@@ -74,8 +74,8 @@ impl Format {
     #[must_use]
     pub fn rust_validator(self) -> Option<&'static str> {
         match self {
-            Format::Pdf => Some("eikogram-pdf-conform"),
-            Format::Cgm => Some("eikogram-cgm-conform"),
+            Format::Pdf => Some("eikogram-pdf::conform"),
+            Format::Cgm => Some("eikogram-cgm::conform"),
             Format::Svg | Format::Emf | Format::PostScript => None,
         }
     }

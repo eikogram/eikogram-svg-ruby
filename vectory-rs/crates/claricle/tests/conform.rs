@@ -1,11 +1,11 @@
 //! The hub's conformance entry point: claricle::conform composes the
-//! standalone Rust conformance lenses (eikogram-pdf-conform,
-//! eikogram-cgm-conform) and returns diagnostics-v1 lens_core reports.
+//! folded Rust conformance lenses (eikogram_pdf::conform,
+//! eikogram_cgm::conform) and returns diagnostics-v1 lens_core reports.
 
+use claricle::lens_core::{Location, Report};
 use claricle::{conform, Error, Format};
 use eikogram_pdf::model::{Document, Object, Value};
 use eikogram_pdf::writer::{self, Conformance, PdfA4Level};
-use lens_core::Report;
 
 fn minimal_pdf_document() -> Document {
     let mut document = Document {
@@ -171,7 +171,7 @@ fn webcgm_missing_profile_id() -> Vec<u8> {
 fn pdf_conform_returns_a_diagnostics_v1_report() {
     let report = conform(&plain_pdf(), Format::Pdf, Some("pdfa4")).expect("lens runs");
     assert!(!report.is_valid());
-    assert_eq!(report.producer.name, "eikogram-pdf-conform");
+    assert_eq!(report.producer.name, "eikogram-pdf");
     assert_eq!(report.profile.id, "pdf-a-4");
     let kinds: Vec<&str> = report
         .diagnostics()
@@ -234,7 +234,7 @@ fn pdf_profiles_accept_the_report_id_alias() {
 fn cgm_conform_returns_a_webcgm_21_diagnostics_v1_report() {
     let report = conform(&valid_webcgm(), Format::Cgm, None).expect("lens runs");
     assert!(report.is_valid(), "{report:?}");
-    assert_eq!(report.producer.name, "eikogram-cgm-conform");
+    assert_eq!(report.producer.name, "eikogram-cgm");
     assert_eq!(report.profile.id, "webcgm-2.1");
     assert!(report.diagnostics().is_empty());
 
@@ -246,7 +246,7 @@ fn cgm_conform_returns_a_webcgm_21_diagnostics_v1_report() {
         .find(|diagnostic| diagnostic.code == "missing_profile_id")
         .expect("missing_profile_id diagnostic");
     assert_eq!(diagnostic.requirement_id, "webcgm.missing_profile_id");
-    let Some(lens_core::Location::Binary(location)) = &diagnostic.location else {
+    let Some(Location::Binary(location)) = &diagnostic.location else {
         panic!("missing binary location: {diagnostic:?}");
     };
     assert!(location.byte_offset.is_some());

@@ -22,15 +22,46 @@ name: release
 # bundle. Versions are bumped in
 # lib/eikogram/svg/version.rb before dispatching; an already-pushed
 # gem/version is treated as success so re-dispatching is idempotent.
+#
+# Recovery: a dispatch with publish_run_id set publishes the pkg-*
+# artifacts of that earlier run of this workflow without rebuilding
+# (the build job is skipped; tag + commit name the release the recovered
+# gems belong to). Used when a build run is blocked in its verify-gems
+# host cells (e.g. macOS runners unavailable) but the cross-built gems
+# exist.
 on:
   workflow_dispatch:
+    inputs:
+      publish_run_id:
+        description: >-
+          Recovery: publish the gems built by this earlier run of this
+          workflow instead of building (skips the build job).
+        required: false
+        default: ''
+        type: string
+      tag:
+        description: >-
+          Recovery: the release tag the recovered gems belong to (required
+          with publish_run_id; the skipped build cannot report it).
+        required: false
+        default: ''
+        type: string
+      commit:
+        description: >-
+          Recovery: commit a newly created release tag points at (the
+          recovered build's commit; ignored when the tag exists).
+        required: false
+        default: ''
+        type: string
   push:
     tags: [ "v*" ]
 
 # ONE release at a time — duplicate dispatches queue behind an in-flight
-# publish instead of racing it into a half-published gem.
+# publish instead of racing it into a half-published gem. A recovery
+# dispatch (publish_run_id set) runs in its own group: the run it recovers
+# is blocked in its build job and never reaches a publish job.
 concurrency:
-  group: release
+  group: "release-${{ (github.event_name == 'workflow_dispatch' && inputs.publish_run_id != '') && 'recover' || 'serial' }}"
   cancel-in-progress: false
 
 permissions:
@@ -39,6 +70,8 @@ permissions:
 jobs:
   build:
     name: "Build + verify (shared train, publish: false)"
+    # a recovery dispatch publishes an earlier run's artifacts: no rebuild
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_run_id == '' }}
     uses: leptris/.github/.github/workflows/native-gem-release.yml@main
     with:
       gem: eikogram-svg
@@ -58,10 +91,14 @@ jobs:
   release:
     name: Push the source gem
     needs: build
-    if: github.event_name == 'workflow_dispatch'
+    if: >-
+      always() && !cancelled() && !failure() &&
+      github.event_name == 'workflow_dispatch' &&
+      (needs.build.result == 'success' || (inputs.publish_run_id != '' && needs.build.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       id-token: write
     steps:
       - uses: ruby/setup-ruby@v1
@@ -69,10 +106,20 @@ jobs:
           ruby-version: "3.4"
 
       - uses: actions/download-artifact@v8
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_run_id == '' }}
         with:
           pattern: pkg-*
           merge-multiple: true
           path: pkg/
+
+      - uses: actions/download-artifact@v8
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_run_id != '' }}
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+          path: pkg/
+          run-id: ${{ inputs.publish_run_id }}
+          github-token: ${{ github.token }}
 
       - name: List built gems
         run: ls -la pkg/
@@ -107,19 +154,30 @@ jobs:
     needs: [ build, release ]
     if: >-
       always() && !cancelled() &&
-      needs.build.result == 'success' &&
+      (needs.build.result == 'success' || (inputs.publish_run_id != '' && needs.build.result == 'skipped')) &&
       (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read
       id-token: write
     steps:
       - uses: actions/download-artifact@v8
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_run_id == '' }}
         with:
           pattern: pkg-*
           merge-multiple: true
           path: pkg/
+
+      - uses: actions/download-artifact@v8
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_run_id != '' }}
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+          path: pkg/
+          run-id: ${{ inputs.publish_run_id }}
+          github-token: ${{ github.token }}
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -160,21 +218,32 @@ jobs:
     needs: [ build, release, publish-platform ]
     if: >-
       always() && !cancelled() &&
-      needs.build.result == 'success' &&
+      (needs.build.result == 'success' || (inputs.publish_run_id != '' && needs.build.result == 'skipped')) &&
       (needs.release.result == 'success' || needs.release.result == 'skipped') &&
       (needs.publish-platform.result == 'success' || needs.publish-platform.result == 'skipped')
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
       id-token: write
       attestations: write
     steps:
       - uses: actions/download-artifact@v8
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_run_id == '' }}
         with:
           pattern: pkg-*
           merge-multiple: true
           path: pkg/
+
+      - uses: actions/download-artifact@v8
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_run_id != '' }}
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+          path: pkg/
+          run-id: ${{ inputs.publish_run_id }}
+          github-token: ${{ github.token }}
 
       # SHA256SUMS manifest + SLSA build provenance for the released gem
       # set; runs before the assets are attached so an unverified set is
@@ -188,5 +257,6 @@ jobs:
       - name: Attach the gems and provenance to the release
         uses: claricle/.github/.github/actions/release-attach@34301197a16d42202a6eccc24e8de1bd7a799a43
         with:
-          tag: ${{ github.ref_type == 'tag' && github.ref_name || needs.build.outputs.tag }}
+          tag: ${{ inputs.tag != '' && inputs.tag || (github.ref_type == 'tag' && github.ref_name || needs.build.outputs.tag) }}
           directory: ${{ steps.provenance.outputs.directory }}
+          commit: ${{ inputs.commit != '' && inputs.commit || github.sha }}

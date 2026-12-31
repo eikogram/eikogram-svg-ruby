@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The hub crate, published from claricle/claricle-rs (crates.io 0.4.2).
-claricle = "0.4.2"
+claricle = "0.4.4"
 eikogram-emf = "0.1.0"
 eikogram-svg = { version = "0.2.2" }
 serde = { version = "1", features = ["derive"] }

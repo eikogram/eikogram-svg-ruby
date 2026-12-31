@@ -11,7 +11,7 @@
 //! | `cgm` | `eikogram-cgm` (`conform`, via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
 //! | `svg` | none yet — the Ruby gem `eikogram-svg-conform` | — |
 //! | `emf` | none yet — the Ruby gem `eikogram-emf` | — |
-//! | `postscript` | none yet — the Ruby gem `eikogram-postscript` | — |
+//! | `postscript` | none yet — the Ruby gem `eikogram-ps` | — |
 //!
 //! Where no Rust validator exists the report says `no_validator` — it
 //! never pretends success — includes the parse-level check, and the
@@ -88,7 +88,7 @@ impl Format {
             Format::Pdf => "eikogram-pdf",
             Format::Cgm => "eikogram-cgm",
             Format::Emf => "eikogram-emf",
-            Format::PostScript => "eikogram-postscript",
+            Format::PostScript => "eikogram-ps",
         }
     }
 
@@ -100,7 +100,7 @@ impl Format {
             Format::Pdf => "eikogram-pdf",
             Format::Cgm => "eikogram-cgm",
             Format::Emf => "eikogram-emf",
-            Format::PostScript => "eikogram-postscript",
+            Format::PostScript => "eikogram-ps",
         }
     }
 }
@@ -527,7 +527,7 @@ fn parse_check(format: Format, bytes: &[u8]) -> String {
         },
         Format::PostScript => {
             let source = String::from_utf8_lossy(bytes);
-            match eikogram_postscript::Document::parse(&source) {
+            match eikogram_ps::Document::parse(&source) {
                 Ok(document) => format!("ok, {} page(s)", document.pages.len()),
                 Err(error) => format!("failed: {error}"),
             }

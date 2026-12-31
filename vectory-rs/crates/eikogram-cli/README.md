@@ -26,7 +26,7 @@ over the conformance lenses folded into the `eikogram-pdf` and
 | CGM | `eikogram-cgm::conform` (via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
 | SVG | none yet — the Ruby gem `eikogram-svg-conform` validates SVG | — |
 | EMF | none yet — the Ruby gem `eikogram-emf` has `Eikogram::Emf::Conformance` | — |
-| PostScript/EPS | none yet — the Ruby gem `eikogram-postscript` has `Eikogram::Postscript.validate` | — |
+| PostScript/EPS | none yet — the Ruby gem `eikogram-ps` has `Eikogram::Ps.validate` | — |
 
 Where no Rust validator exists the file's status is `no_validator`, never
 `conformant`: the report says so and includes the parse-level check, and

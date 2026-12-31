@@ -444,7 +444,9 @@ mod tests {
             ),
             (SIMPLE_SVG, 0, 3, b"%PDF-", "run-device-paint"),
             (
-                include_bytes!("../../../../spec/examples/svg2emf/ref.emf").as_slice(),
+                // A copy of spec/examples/svg2emf/ref.emf kept inside the
+                // crate so the packaged crate's tests are self-contained.
+                include_bytes!("../tests/fixtures/svg2emf-ref.emf").as_slice(),
                 1,
                 3,
                 b"%PDF-",

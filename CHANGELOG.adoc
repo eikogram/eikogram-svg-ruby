@@ -2,6 +2,13 @@
 
 All notable changes to `eikogram-svg` will be documented in this file.
 
+== [Unreleased]
+
+=== Changed
+
+* Require `eikogram-pdf` 0.8.18 or later: 0.8.17 still loads the retired
+  `eikogram-postscript` gem, while this gem now uses `eikogram-ps`.
+
 == [0.14.8] — 2026-12-31
 
 === Changed

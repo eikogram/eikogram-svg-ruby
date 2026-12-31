@@ -44,7 +44,7 @@ The following gems are runtime dependencies of Eikogram::Svg, and one
 |`~> 0.2.5`. Parses EMF records for PDF output.
 
 |`eikogram-pdf`
-|`>= 0.8.17`. Writes PDF documents and provides the EMF, PostScript and CGM projections used alongside the SVG renderer.
+|`>= 0.8.18`. Writes PDF documents and provides the EMF, PostScript and CGM projections used alongside the SVG renderer.
 
 |`eikogram-ps`
 |`~> 0.2.5`. Parses PS and EPS programs for PDF output.

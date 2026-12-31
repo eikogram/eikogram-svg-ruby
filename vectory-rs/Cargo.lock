@@ -139,9 +139,9 @@ dependencies = [
 
 [[package]]
 name = "claricle"
-version = "0.4.4"
+version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5f816d80a590f63f31980a16406d1699d877c0e3758a857c319d97517f71d209"
+checksum = "2ce08224f55f56203107afb40e81370832eabe7aef0535c2c6f5d7d29c6f70c6"
 dependencies = [
  "eikogram",
  "eikogram-cgm",
@@ -243,9 +243,9 @@ dependencies = [
 
 [[package]]
 name = "eikogram-emf"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c214e7bab263a26a83978788773c71e47245df40d786d872e1f0e01a175edab4"
+checksum = "a64e0fec7e8d31101ce6b5128db1ce0bf24db86ea5aacf4390fc061e32b0e20e"
 dependencies = [
  "eikogram",
  "libz-sys",
@@ -268,9 +268,9 @@ dependencies = [
 
 [[package]]
 name = "eikogram-ps"
-version = "0.1.4"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "203ac30168e15e9d87c91976f8ef24ed21da0f6e5d54b4beeccc497b085e84d5"
+checksum = "6f5f5ab1497e0897b03bcebab33c3bef23e49df469d0e738d7767b4c680706c4"
 dependencies = [
  "eikogram",
  "thiserror",

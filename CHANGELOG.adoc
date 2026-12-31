@@ -2,6 +2,15 @@
 
 All notable changes to `eikogram-svg` will be documented in this file.
 
+== [0.14.10] — 2027-01-01
+
+=== Changed
+
+* Rebuild the vendored claricle-ffi native hub against claricle 0.4.5,
+  eikogram-emf 0.1.1 and eikogram-ps 0.1.6: the native conversion matrix
+  gains WMF as a source format (WMF -> SVG/EMF/CGM/PDF/PS/PNG/DIB/QR),
+  PNG/DIB -> vector raster tracing and the Rust PostScript conform lens.
+
 == [0.14.9] — 2026-12-31
 
 === Changed

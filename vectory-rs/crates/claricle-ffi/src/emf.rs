@@ -197,6 +197,10 @@ fn error_body(failure: &ConversionFailure) -> (i32, serde_json::Value) {
             STATUS_PARSING,
             serde_json::json!({ "class": "ParseError", "message": failure.to_string() }),
         ),
+        ConversionFailure::Rendering(RenderFailure::Decode(message)) => (
+            STATUS_RENDER,
+            serde_json::json!({ "class": "RenderError", "message": message }),
+        ),
         ConversionFailure::Rendering(RenderFailure::Dimension(message)) => (
             STATUS_RENDER,
             serde_json::json!({ "class": "RenderError", "message": message }),

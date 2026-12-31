@@ -55,7 +55,7 @@ Eikogram::Svg is written in Ruby. It owns the SVG model and manipulation.
 Output formats are provided by:
 
 * `svgpng ~> 0.1.0` (SVG -> PNG)
-* `eikogram-pdf` (PDF output), with `eikogram-emf`, `eikogram-postscript`
+* `eikogram-pdf` (PDF output), with `eikogram-emf`, `eikogram-ps`
   and `eikogram-cgm` to parse the additional PDF inputs.
 
 Use the `claricle` hub gem for conversions between input formats.

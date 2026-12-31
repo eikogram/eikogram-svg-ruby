@@ -7,7 +7,7 @@ module Eikogram
       # resolves calls to procedures, but leaves their operands on the stack.
       class Projection < Eikogram::Pdf::Projection::PostScript
         Matrix = Eikogram::Pdf::Model::Matrix
-        PS = Eikogram::Postscript::Model
+        PS = Eikogram::Ps::Model
         DRAWING_OPERATORS = %w[
           moveto lineto curveto rmoveto rlineto rcurveto arc arcn
           rectfill rectstroke rectclip setrgbcolor setcmykcolor setgray

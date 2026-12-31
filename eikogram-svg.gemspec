@@ -58,7 +58,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "eikogram-cgm", "~> 0.1.3"
   spec.add_dependency "eikogram-emf", "~> 0.2.5"
   spec.add_dependency "eikogram-pdf", ">= 0.8.17"
-  spec.add_dependency "eikogram-postscript", "~> 0.2.5"
+  spec.add_dependency "eikogram-ps", "~> 0.2.5"
   spec.add_dependency "image_size", ">= 3.2.0"
   spec.add_dependency "lens_core", "~> 0.1"
   spec.add_dependency "leptris", "~> 1.10.1", "!= 1.10.21.0"

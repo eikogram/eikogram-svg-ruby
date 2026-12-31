@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "eikogram-postscript"
+require "eikogram/ps"
 require "eikogram/pdf"
 
 module Eikogram
@@ -17,11 +17,11 @@ module Eikogram
       end
 
       def to_pdf
-        program = Eikogram::Postscript.parse(content)
+        program = Eikogram::Ps.parse(content)
         Pdf.from_projection(Projection, program) do |losses, op|
           losses.record(op.operator, nil, "unsupported PostScript operator at body index #{op.body_index}")
         end
-      rescue Eikogram::Postscript::Error => e
+      rescue Eikogram::Ps::Error => e
         raise ParsingError, e.message
       end
     end

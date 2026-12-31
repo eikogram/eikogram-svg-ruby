@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "moxml"
-require "leptris" if defined?(Leptris)
+require "leptris"
 
 module Eikogram
   module Svg
@@ -87,11 +87,28 @@ module Eikogram
           doc
         end
 
+        # Strictly parse XML into a Moxml document through the native engine.
+        #
+        # Moxml's strict lane (>= 0.6.90) pre-validates every parse in Ruby:
+        # its well-formedness parser recurses per nested element, expands
+        # internal entities without an amplification budget and scans
+        # attribute values with StringScanner. Deep inputs overflow the Ruby
+        # stack, entity seeds stall and an 8 MiB attribute allocates hundreds
+        # of megabytes before the native parser runs. The engine's own strict
+        # parser enforces the same well-formedness contract natively (with
+        # its entity-expansion and nesting limits), so parse with it and wrap
+        # the native tree for the Moxml API.
+        def self.parse_xml(content)
+          native = Leptris::XML.parse(content, strict: true, recover: false)
+          Moxml::Node.wrap(native, Moxml.new(:leptris))
+        rescue Leptris::XML::ParseError => e
+          raise Moxml::ParseError.new(e.message)
+        end
+
         def self.wrap_moxml_element(element)
           # If it's an element, we need to wrap it in a document
           # For now, parse its XML representation
-          context = Moxml.new
-          context.parse(element.to_xml)
+          parse_xml(element.to_xml)
         end
 
         def root
@@ -296,12 +313,10 @@ module Eikogram
           end
 
           begin
-            # Create a Moxml context and parse the document. The adapter
-            # is leptris (the stack engine); re-verify the attribute-
-            # traversal segfault (leptris#1712) on every leptris bump —
-            # this gem's remediation passes are exactly that workload.
-            context = Moxml.new(:leptris)
-            @moxml_document = context.parse(@content)
+            # Parse with the native engine: the Moxml strict lane's Ruby
+            # pre-validator exhausts the stack, the entity budget or memory
+            # on deep, entity-heavy and large-attribute input (see parse_xml).
+            @moxml_document = self.class.parse_xml(@content)
           rescue StandardError => e
             raise ParseError, "Failed to parse SVG document: #{e.message}"
           end

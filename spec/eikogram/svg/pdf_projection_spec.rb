@@ -257,8 +257,8 @@ RSpec.describe Eikogram::Svg::Pdf do
   it "requires a released PDF gem with all three projection adapters" do
     spec = Gem::Specification.load("eikogram-svg.gemspec")
     dependency = spec.runtime_dependencies.find { |dep| dep.name == "eikogram-pdf" }
-    expect(dependency.requirement).not_to be_satisfied_by(Gem::Version.new("0.8.16"))
-    expect(dependency.requirement).to be_satisfied_by(Gem::Version.new("0.8.17"))
+    expect(dependency.requirement).not_to be_satisfied_by(Gem::Version.new("0.8.17"))
+    expect(dependency.requirement).to be_satisfied_by(Gem::Version.new("0.8.18"))
   end
 
   it "projects all four non-SVG inputs using only the files shipped in the gem" do

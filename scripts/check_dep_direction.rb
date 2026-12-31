@@ -70,7 +70,7 @@ module DepDirection
     },
     "eikogram-cli" => {
       role: "binding",
-      note: "the eikogram command-line binary (eikogram/eikogram-svg-ruby#177): validates vector files by format through the format crates' lenses - eikogram-svg, eikogram-pdf, eikogram-cgm, eikogram-emf and eikogram-postscript all from crates.io - and routes PDF/CGM validation through the claricle hub's conform entry point (claricle/claricle#172); publishes nothing (publish = false)",
+      note: "the eikogram command-line binary (eikogram/eikogram-svg-ruby#177): validates vector files by format through the format crates' lenses - eikogram-svg, eikogram-pdf, eikogram-cgm, eikogram-emf and eikogram-ps all from crates.io - and routes PDF/CGM validation through the claricle hub's conform entry point (claricle/claricle#172); publishes nothing (publish = false)",
       allowed: %w[eikogram-svg claricle],
     },
   }.freeze

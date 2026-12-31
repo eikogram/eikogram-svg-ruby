@@ -267,12 +267,13 @@ document.xpath("//*[local-name()='svg' and not(ancestor::*[local-name()='svg'])]
     Eikogram::Svg::SvgTransform.suffix_classes(index: index) >>
     Eikogram::Svg::SvgTransform.bind_namespaces(bind: { "xlink" => "http://www.w3.org/1999/xlink" })
   cleaned = pipeline.call(svg.to_xml)
-  Leptris::XML.parse(cleaned).xpath("//*[@id]").each { |node| collisions[node["id"]] = true }
-  svg.replace(cleaned)
+  cleaned_document = Leptris::XML.parse(cleaned)
+  cleaned_document.xpath("//*[@id]").each { |node| collisions[node["id"]] = true }
+  svg.replace(cleaned_document.root.to_xml)
 end
 ----
 
-Each pipeline retains the collision map as it existed at construction. The first occurrence of a repeated root identifier stays unchanged, and each later occurrence receives its positional suffix. A selected SVG element has to carry the namespace declarations that are in its scope across the string boundary, because a declaration inherited from the host is otherwise lost when the subtree is serialized.
+Each pipeline retains the collision map as it existed at construction. The first occurrence of a repeated root identifier stays unchanged, and each later occurrence receives its positional suffix. A selected SVG element has to carry the namespace declarations that are in its scope across the string boundary, because a declaration inherited from the host is otherwise lost when the subtree is serialized. The pipeline returns a complete document, so the caller replaces the element with its root's serialization rather than inserting the document (and its XML declaration) into the host tree.
 
 == Eikogram::Svg::FileMagic
 

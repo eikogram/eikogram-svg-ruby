@@ -111,6 +111,12 @@ module Eikogram
           def remove_namespace_declarations(document, removed_namespaces)
             changes = []
 
+            # A declaration still referenced by an element or attribute name
+            # (for example <inkscape:layer> after its disallowed attributes
+            # are stripped) must stay: dropping it leaves an unbound prefix
+            # and invalid XML.
+            used_prefixes = used_namespace_prefixes(document)
+
             # Get current XML
             xml_str = document.to_xml
 
@@ -128,6 +134,8 @@ module Eikogram
 
               removed_name = nil
               if (m = xml_str.match(decl))
+                next if used_prefixes.include?(m[1])
+
                 xml_str = xml_str.gsub(decl, "")
                 removed_name = "xmlns:#{m[1]}"
               elsif xml_str.match?(default_form)
@@ -135,6 +143,8 @@ module Eikogram
                 removed_name = "xmlns"
               elsif xml_str.match?(prefix_form)
                 # a caller handed the prefix itself
+                next if used_prefixes.include?(ns_identifier)
+
                 xml_str = xml_str.gsub(prefix_form, "")
                 removed_name = "xmlns:#{ns_identifier}"
               end
@@ -153,8 +163,7 @@ module Eikogram
             # This is necessary because namespace declarations cannot be removed
             # from the DOM directly in moxml adapters
             if changes.any?
-              context = Moxml.new
-              new_moxml_doc = context.parse(xml_str)
+              new_moxml_doc = Eikogram::Svg::Conform::Document.parse_xml(xml_str)
 
               # Replace the document's internal moxml_document
               # We need to use instance_variable_set since it's a private instance variable
@@ -163,6 +172,34 @@ module Eikogram
             end
 
             changes
+          end
+
+          # Element and attribute prefixes still in use by the document.
+          def used_namespace_prefixes(document)
+            prefixes = Set.new
+            document.traverse do |node|
+              next unless node.respond_to?(:name)
+
+              name = node.name.to_s
+              prefixes << name.split(":", 2).first if name.include?(":")
+              collect_namespace_prefix(prefixes, node)
+
+              next unless node.respond_to?(:attribute_nodes) && node.attribute_nodes
+
+              node.attribute_nodes.each do |attr|
+                attr_name = attr.respond_to?(:name) ? attr.name.to_s : attr.to_s
+                prefixes << attr_name.split(":", 2).first if attr_name.include?(":")
+                collect_namespace_prefix(prefixes, attr)
+              end
+            end
+            prefixes
+          end
+
+          def collect_namespace_prefix(prefixes, node)
+            return unless node.respond_to?(:namespace) && node.namespace.respond_to?(:prefix)
+
+            prefix = node.namespace.prefix.to_s
+            prefixes << prefix unless prefix.empty?
           end
 
           def namespace_disallowed?(namespace_uri)

@@ -19,7 +19,7 @@ RSpec.describe Eikogram::Svg::Pdf do
     end
   end
 
-  %w[eikogram-pdf eikogram-cgm eikogram-emf eikogram-postscript].each do |name|
+  %w[eikogram-pdf eikogram-cgm eikogram-emf eikogram-ps].each do |name|
     it "lists the gemspec requirement for #{name}" do
       dependencies = Gem::Specification.load("eikogram-svg.gemspec").runtime_dependencies
       dependency = dependencies.find { |dep| dep.name == name }

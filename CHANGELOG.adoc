@@ -4,6 +4,11 @@ All notable changes to `eikogram-svg` will be documented in this file.
 
 == [Unreleased]
 
+=== Changed
+
+* Depend on `eikogram-ps` (renamed from `eikogram-postscript`): the
+  PostScript projection uses `Eikogram::Ps` (`require "eikogram/ps"`).
+
 == [0.14.7] — 2026-12-30
 
 === Changed

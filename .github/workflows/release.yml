@@ -29,6 +29,52 @@ name: release
 # gems belong to). Used when a build run is blocked in its verify-gems
 # host cells (e.g. macOS runners unavailable) but the cross-built gems
 # exist.
+#
+# ---------------------------------------------------------------------------
+# crates.io Trusted Publishing for claricle-ffi — NOT WIRED YET (owner action)
+# ---------------------------------------------------------------------------
+# The vectory-rs workspace crate claricle-ffi (version 0.1.0 in
+# vectory-rs/crates/claricle-ffi/Cargo.toml) is publishable but has no
+# publish job in this workflow. crates.io Trusted Publishing matches the
+# OIDC `workflow` claim against the workflow FILENAME, so the job must live
+# in THIS file (name: release).
+#
+# Owner action: register the crate's Trusted Publisher entry at
+#   crates.io/crates/claricle-ffi/settings/trusted-publishing
+#     repository:  eikogram/eikogram-svg-ruby
+#     workflow:    release.yml
+#     environment: (none)
+#
+# Once that entry exists, add an independent `publish-crate` job (it must
+# not gate, or be gated by, the RubyGems build/release/publish-platform/
+# attach jobs above):
+#
+#   publish-crate:
+#     name: cargo publish claricle-ffi (trusted)
+#     if: github.event_name == 'workflow_dispatch'
+#     runs-on: ubuntu-latest
+#     permissions:
+#       contents: read
+#       id-token: write
+#     steps:
+#       - uses: actions/checkout@v4
+#       - uses: dtolnay/rust-toolchain@stable
+#       - name: Test claricle-ffi
+#         working-directory: vectory-rs
+#         run: cargo test --locked -p claricle-ffi
+#       - name: Exchange the OIDC token for a crates.io publish token
+#         uses: rust-lang/crates-io-auth-action@v1
+#         id: auth
+#       - name: Publish claricle-ffi
+#         working-directory: vectory-rs
+#         env:
+#           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+#         run: cargo publish --locked -p claricle-ffi
+#
+# Bump the version in claricle-ffi/Cargo.toml in a PR before dispatching;
+# an already-published version is rejected by crates.io, so check/skip as
+# the claricle-rs release.yml job does (`cargo info`/crates.io API guard)
+# to keep re-dispatching idempotent.
 on:
   workflow_dispatch:
     inputs:

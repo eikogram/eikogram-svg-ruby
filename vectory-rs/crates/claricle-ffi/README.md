@@ -190,3 +190,41 @@ from `claricle::supports`.
   bodies carry `"format"` and `"detail"`.
 * The native side owns both buffers until `claricle_v1_free`; Ruby copies
   them out first and always frees (the svgpng ownership discipline).
+
+## Publishing (crates.io)
+
+`claricle-ffi` is a publishable crate at version `0.1.0` in the `vectory-rs`
+workspace (the same `BSD-2-Clause` / `eikogram/eikogram-svg-ruby` metadata the
+workspace's other published crates use). It has no uncommitted/path
+dependencies: `claricle`, `eikogram-emf` and `eikogram-svg` are all consumed
+from crates.io.
+
+**Owner action — crates.io Trusted Publisher entry.** Before a publish job can
+exchange the GitHub Actions OIDC token, register `claricle-ffi` at
+crates.io/crates/claricle-ffi/settings/trusted-publishing with:
+
+| field | value |
+| ----- | ----- |
+| repository | `eikogram/eikogram-svg-ruby` |
+| workflow | `release.yml` |
+| environment | (none) |
+
+crates.io matches the workflow filename against the OIDC `workflow` claim, so
+the publish job must live in **`.github/workflows/release.yml`** (the file is
+already named after its purpose; the existing RubyGems release stays the same
+file). No publish job for `claricle-ffi` is wired yet — see the commented
+release wiring note at the top of `.github/workflows/release.yml`. The job
+sketched there is owner-gated via `workflow_dispatch`, exchanges the OIDC
+token with `rust-lang/crates-io-auth-action@v1`, and runs
+`cargo publish -p claricle-ffi --locked` (skipping when that version is
+already on crates.io, matching the idempotent pattern of the gem release).
+Nothing is published automatically.
+
+Building and testing locally:
+
+```sh
+cd vectory-rs
+cargo build -p claricle-ffi          # produces the cdylib the boundary tests load
+cargo test -p claricle-ffi --locked  # unit + boundary tests
+cargo package -p claricle-ffi --allow-dirty   # package dry run
+```

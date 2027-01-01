@@ -183,7 +183,11 @@ module Eikogram
 
             result
           when :dom
-            document = Eikogram::Svg::Conform::Document.from_file(file_path)
+            begin
+              document = Eikogram::Svg::Conform::Document.from_file(file_path)
+            rescue ParseError => e
+              return parse_error_result(e, file_path, profile_obj)
+            end
             profile_obj.validate(document).tap do |result|
               result.apply_fixes if options[:fix] && result.fixable?
             end
@@ -193,6 +197,8 @@ module Eikogram
         def validate_file_dom(file_path, profile:, **options)
           document = Eikogram::Svg::Conform::Document.from_file(file_path)
           validate_document(document, profile: profile, **options)
+        rescue ParseError => e
+          parse_error_result(e, file_path, resolve_profile(profile))
         end
 
         def validate_content_sax(content, profile:, **options)
@@ -232,6 +238,17 @@ module Eikogram
           else
             raise ProfileError, "Invalid profile type: #{profile.class}"
           end
+        end
+
+        def parse_error_result(error, file_path, profile_obj)
+          context = ValidationContext.new(nil, profile_obj, source_path: file_path)
+          context.add_error(
+            node: nil,
+            message: "Parse error: #{error.message}",
+            requirement_id: "parse_error",
+            severity: :error,
+          )
+          ValidationResult.new(nil, profile_obj, context)
         end
 
         def create_error_result(file_path, error)

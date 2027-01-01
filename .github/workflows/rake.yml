@@ -20,6 +20,9 @@ jobs:
   rake:
     uses: metanorma/ci/.github/workflows/generic-rake.yml@main
     with:
+      # The macOS arm64 hosted pool repeatedly cancels these jobs before a
+      # runner is acquired; use the Intel macOS runner for the rake matrix.
+      macos-runner: macos-15-intel
       setup-tools: inkscape,ghostscript
       submodules: true
       choco-cache: true

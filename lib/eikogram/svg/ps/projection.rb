@@ -23,7 +23,7 @@ module Eikogram
 
         private
 
-        def project(operator, index)
+        def project(operator, index, depth)
           return super if @page_finished
 
           case operator.visit_name

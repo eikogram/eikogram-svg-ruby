@@ -216,7 +216,7 @@ RSpec.describe Eikogram::Svg::Pdf do
 
   it "reports unsupported PostScript operators in the PDF losses" do
     pdf = Eikogram::Svg::Eps.from_path("spec/examples/eps2svg/img.eps").to_pdf
-    expect(pdf.losses.map(&:construct)).to include("def")
+    expect(pdf.losses.map(&:construct)).to include("findfont")
   end
 
   it "maps PS StandardEncoding quotes and em dash to WinAnsi and advances by their glyph widths" do

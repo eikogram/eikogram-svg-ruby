@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 license = "BSD-2-Clause"
 repository = "https://github.com/eikogram/eikogram-svg-ruby"
-description = "The eikogram command: validate vector graphics files (SVG, PDF, CGM, EMF, PostScript/EPS)"
+description = "The eikogram command: validate graphics files (SVG, PDF, CGM, EMF, PostScript/EPS, PNG)"
 publish = false
 
 [[bin]]
@@ -12,15 +12,16 @@ name = "eikogram"
 path = "src/main.rs"
 
 [dependencies]
-# The hub: PDF and CGM validation run through claricle::conform, which
-# composes the conformance lenses folded into the eikogram-pdf and
-# eikogram-cgm format crates (`eikogram_pdf::conform`, `eikogram_cgm::conform`;
-# claricle/claricle#172).
-# The hub crate, published from claricle/claricle-rs (crates.io 0.4.3).
-claricle = "0.4.3"
-eikogram-svg = { version = "0.2.2" }
-eikogram-emf = "0.1.0"
-eikogram-ps = "0.1.4"
+# The hub: every format is validated through claricle::conform, which
+# composes the Rust conformance lenses (`eikogram_pdf::conform`,
+# `eikogram_cgm::conform`, `eikogram_ps::conform`, `eikogram_svg::conform`,
+# and the hub's own `claricle::emf_conform` and `claricle::png_conform`
+# lenses; claricle/claricle#172).
+# Published from claricle/claricle-rs (crates.io 0.4.12).
+claricle = "0.4.12"
+# EMF signature detection (`eikogram_emf::detect_format`); validation itself
+# runs through claricle::conform.
+eikogram-emf = "0.1.1"
 serde_json = "1"
 
 [dev-dependencies]

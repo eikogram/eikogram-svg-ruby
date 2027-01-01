@@ -8,9 +8,9 @@
 # The eikogram super-model, the eikogram-svg format model and the claricle hub
 # moved to their own repositories and are consumed here as crates.io
 # dependencies:
-#   eikogram        — https://github.com/eikogram/eikogram-rs (crates.io 0.1.3)
-#   eikogram-svg    — https://github.com/eikogram/eikogram-svg-rs (crates.io 0.2.2)
-#   claricle        — https://github.com/claricle/claricle-rs (crates.io 0.4.2)
+#   eikogram        — https://github.com/eikogram/eikogram-rs (crates.io 0.1.5)
+#   eikogram-svg    — https://github.com/eikogram/eikogram-svg-rs (crates.io 0.2.3)
+#   claricle        — https://github.com/claricle/claricle-rs (crates.io 0.4.12)
 # Each publishes via its own release.yml (crates.io Trusted Publishing).
 #
 # Crates:
@@ -20,8 +20,8 @@
 #                     eikogram-svg SVG model (vectory_v1_* symbols) and the
 #                     EMF -> EKM -> eikogram-svg conversion (eikogram_v1_*
 #                     symbols) (eikogram/eikogram-svg-ruby#143)
-#   eikogram-cli    — the eikogram command: validates vector files by
-#                     format through the family crates' Rust lenses
+#   eikogram-cli    — the eikogram command: validates files by format
+#                     through claricle::conform's Rust conformance lenses
 #                     (eikogram/eikogram-svg-ruby#177); binary `eikogram`,
 #                     not published (publish = false)
 [workspace]

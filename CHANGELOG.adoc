@@ -2,6 +2,16 @@
 
 All notable changes to `eikogram-svg` will be documented in this file.
 
+== [0.14.11] — 2027-01-01
+
+=== Changed
+
+* Rebuild the vendored claricle-ffi native hub against claricle 0.4.12
+  (and eikogram-svg 0.2.3 / eikogram-emf 0.1.1 / eikogram-ps 0.1.6): the
+  native conversion matrix gains the five phase-1 raster codec formats
+  (JPEG, WebP, TIFF, GIF, BMP), the three phase-2 codec formats (AVIF,
+  JPEG XL, HEIC) and the hub SVG/PNG/EMF conform lenses and repair APIs.
+
 == [0.14.10] — 2027-01-01
 
 === Changed

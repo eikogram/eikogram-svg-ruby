@@ -316,6 +316,14 @@ fn error_body(error: &claricle::Error) -> (i32, serde_json::Value) {
                 "format": format.name(),
             }),
         ),
+        claricle::Error::NoRepair { format } => (
+            STATUS_UNSUPPORTED,
+            serde_json::json!({
+                "class": "NoRepair",
+                "message": error.to_string(),
+                "format": format.name(),
+            }),
+        ),
         claricle::Error::UnknownProfile { format, profile } => (
             STATUS_INVALID_ARGUMENT,
             serde_json::json!({

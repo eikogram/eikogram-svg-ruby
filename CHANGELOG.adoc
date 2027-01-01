@@ -2,6 +2,28 @@
 
 All notable changes to `eikogram-svg` will be documented in this file.
 
+== [Unreleased]
+
+=== Added
+
+* `Eikogram::Svg::Gif` models a GIF image: dimensions, `mime`, a
+  `to_svg` wrapper embedding the original GIF bytes, and a structural
+  `structure_error` walk that rejects invalid and truncated payloads.
+* `Eikogram::Svg::Datauri#to_vector` recognises `image/gif` (as a `Gif`)
+  and `image/png` (as the existing `Png`); wrapped base64 payloads with
+  whitespace are decoded. `Svg.from_node` and `SvgMapping` wrap a raster
+  data URI in an SVG `<image>` document instead of raising
+  `ConversionError`.
+* Legacy Illustrator EXPRESS-G SVG wrappers (a base64 GIF `<image>` with
+  hotspot `<a>` polygons) rasterize through `Svg#to_png`: the renderer's
+  reference filter drops only non-fragment `<a>` link targets, leaving
+  every resource reference for svgpng's policy. The embedded GIF decodes
+  to its pixels; PDF output still declares the `<image>` and `<a>` losses.
+* The conformance lens accepts self-contained `image/gif` data URIs (and
+  rejects truncated GIF payloads) in the external-references requirement;
+  `Eikogram::Svg::Gif` and `Eikogram::Svg::Png` data URIs decode to their
+  models.
+
 == [0.14.12] — 2027-01-01
 
 === Changed

@@ -1,3 +1,4 @@
+require "base64"
 require "spec_helper"
 
 RSpec.describe Eikogram::Svg::SvgMapping do
@@ -56,6 +57,90 @@ RSpec.describe Eikogram::Svg::SvgMapping do
 
         expect(result).to be_xml_equivalent_to(reference)
       end
+    end
+  end
+
+  context "with a GIF data URI image" do
+    let(:bytes) do
+      Base64.decode64(
+        "R0lGODdhCAAIAIEAAP8AAAAA////AAAAACwAAAAACAAIAAAIIgABCAQQoGCAgQQNIjR4cCBDARAFDJg4IKJEihYpVoyoMSAAOw==",
+      )
+    end
+    let(:uri) { "data:image/gif;base64,#{Base64.strict_encode64(bytes)}" }
+    let(:xml_content) do
+      <<~XML
+        <standard-document>
+          <svgmap id="map1">
+            <figure><image src="#{uri}"/></figure>
+            <target href="1"><xref target="ref1">One</xref></target>
+          </svgmap>
+        </standard-document>
+      XML
+    end
+
+    it "wraps the raster in an SVG image instead of raising" do
+      output = described_class.new(xml_content, ".").call
+      svg = output.xpath("//figure/svg").first
+
+      expect(output.xpath("//svgmap")).to be_empty
+      expect(svg).not_to be_nil
+      expect([svg["width"], svg["height"], svg["viewBox"]]).to eq(%w[8 8] + ["0 0 8 8"])
+      image = svg.at_xpath("svg:image", "svg" => "http://www.w3.org/2000/svg")
+      expect(image["xlink:href"]).to eq(uri)
+    end
+
+    it "produces a deterministic document" do
+      first = described_class.new(xml_content, ".").to_xml
+      second = described_class.new(xml_content, ".").to_xml
+
+      expect(second).to eq(first)
+      expect(first).to include("data:image/gif;base64,")
+    end
+  end
+
+  context "with a PNG data URI image" do
+    let(:uri) do
+      "data:image/png;base64,#{Base64.strict_encode64(File.binread('spec/examples/png/rice_image1.png'))}"
+    end
+
+    it "wraps the PNG in an SVG image at its dimensions" do
+      xml = <<~XML
+        <standard-document>
+          <svgmap id="map1">
+            <figure><image src="#{uri}"/></figure>
+          </svgmap>
+        </standard-document>
+      XML
+      output = described_class.new(xml, ".").call
+      svg = output.xpath("//figure/svg").first
+
+      expect([svg["width"], svg["height"]]).to eq(%w[400 400])
+      image = svg.at_xpath("svg:image", "svg" => "http://www.w3.org/2000/svg")
+      expect(image["xlink:href"]).to eq(uri)
+    end
+  end
+
+  context "with an inline EXPRESS-G GIF wrapper in an svgmap" do
+    let(:wrapper) do
+      File.read("spec/examples/svg/expressg_gif_minimal.svg")
+        .sub(/\A<\?xml[^>]*\?>\s*/, "")
+    end
+    let(:xml_content) do
+      <<~XML
+        <standard-document>
+          <svgmap id="map1">
+            <figure>#{wrapper}</figure>
+            <target href="1"><xref target="ref1">One</xref></target>
+          </svgmap>
+        </standard-document>
+      XML
+    end
+
+    it "keeps the wrapper and remaps the hotspot link" do
+      output = described_class.new(xml_content, ".").to_xml
+
+      expect(output).to include("data:image/gif;base64,")
+      expect(output).to include('href="#ref1"')
     end
   end
 

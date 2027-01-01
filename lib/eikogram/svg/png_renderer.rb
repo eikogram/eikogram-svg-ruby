@@ -6,8 +6,10 @@ module Eikogram
     module PngRenderer
       def self.render(content, profile:, fonts:, fallback_fonts:)
         with_errors do
-          result = Svgpng.render(content, profile: profile, fonts: fonts,
-                                          fallback_fonts: fallback_fonts)
+          result = Svgpng.render(
+            SvgLinkFilter.call(content),
+            profile: profile, fonts: fonts, fallback_fonts: fallback_fonts,
+          )
           Png.new(result.png_bytes, warnings: result.warnings)
         end
       end

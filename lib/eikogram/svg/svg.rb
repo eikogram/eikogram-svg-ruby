@@ -21,9 +21,17 @@ module Eikogram
         end
 
         uri = node["src"]
-        return Eikogram::Svg::Datauri.new(uri).to_vector if %r{^data:}.match?(uri)
+        return from_datauri(uri) if %r{^data:}.match?(uri)
 
         from_path(uri)
+      end
+
+      # A data URI names an SVG or a raster image (PNG, GIF) the SVG model
+      # can wrap; raster models are embedded through their own to_svg so the
+      # result is always an Svg document.
+      def self.from_datauri(uri)
+        vector = Eikogram::Svg::Datauri.new(uri).to_vector
+        vector.is_a?(Svg) ? vector : vector.to_svg
       end
 
       def initialize(content = nil, initial_path = nil)

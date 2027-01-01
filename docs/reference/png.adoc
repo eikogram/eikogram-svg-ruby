@@ -24,7 +24,11 @@ $ eikogram-svg -f svg -o diagram.svg image.png
 PNG is an output-only format: 'image.png' cannot be an input file. Please provide a file of one of the following formats: 'svg'.
 ----
 
-The Ruby interface has no data-URI decoder for PNG either. `Eikogram::Svg::Datauri` selects a vector class from the media type of a URI, and a URI that declares `image/png` raises `Eikogram::Svg::ConversionError` instead of returning an object.
+The Ruby interface decodes an `image/png` data URI to `Eikogram::Svg::Png`
+and an `image/gif` data URI to `Eikogram::Svg::Gif`; other media types still
+raise `Eikogram::Svg::ConversionError`. An SVG `<image>` element may embed a
+`data:` URI of an image type the renderer decodes: `image/png`, `image/jpeg`,
+`image/gif` and `image/webp`. Other media types are not drawn.
 
 == The render method
 
@@ -188,6 +192,8 @@ External reference forbidden: file at image@href
 ----
 
 A same-document fragment and an inline `data:` resource are accepted. No option enables an external resource, and no option relaxes the policy.
+
+A hyperlink target on an `<a>` element is not a resource the renderer loads. A non-fragment `href` or `xlink:href` on `<a>` is dropped before the renderer inspects the document, so legacy EXPRESS-G wrappers — whose hotspot polygons link to relative ids or `mn://` scheme names — still render their shapes. Resource references on `<image>`, `<use>`, CSS `url()` and `@import` remain refused.
 
 == The enforced limits
 

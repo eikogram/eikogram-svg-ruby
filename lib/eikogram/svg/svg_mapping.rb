@@ -236,14 +236,17 @@ module Eikogram
       # Builds a Vector from an image element.
       #
       # @param image [Leptris::XML::Element] The image element
-      # @return [Eikogram::Svg::Vector, nil] The vector or nil if invalid
+      # @return [Eikogram::Svg::Svg, nil] the SVG document or nil if invalid
       def build_vector(image)
         return Eikogram::Svg::Svg.from_content(image.to_xml) if image.name == "svg"
 
         return unless image.name == "image"
 
         src = image["src"]
-        return Eikogram::Svg::Datauri.new(src).to_vector if /^data:/.match?(src)
+        if /^data:/.match?(src)
+          vector = Eikogram::Svg::Datauri.new(src).to_vector
+          return vector.is_a?(Eikogram::Svg::Svg) ? vector : vector.to_svg
+        end
 
         path = @local_directory.empty? ? src : File.join(@local_directory, src)
         return unless File.exist?(path)

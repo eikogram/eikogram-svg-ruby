@@ -80,7 +80,7 @@ const ABI_VERSION: i32 = 1;
 
 /// The format table, in wire-code order. Keep in step with the module
 /// documentation and [`claricle_v1_formats`].
-const FORMATS: [Format; 8] = [
+const FORMATS: [Format; 17] = [
     Format::Svg,
     Format::Emf,
     Format::Cgm,
@@ -89,6 +89,15 @@ const FORMATS: [Format; 8] = [
     Format::Png,
     Format::Dib,
     Format::Qr,
+    Format::Wmf,
+    Format::Jpeg,
+    Format::Webp,
+    Format::Tiff,
+    Format::Gif,
+    Format::Bmp,
+    Format::Avif,
+    Format::Jxl,
+    Format::Heic,
 ];
 
 /// The caller-allocated result buffer (svgpng's ownership shape).
@@ -387,7 +396,10 @@ mod tests {
         for (index, format) in FORMATS.iter().enumerate() {
             assert_eq!(format_from_code(index as i32), Some(*format));
         }
-        assert_eq!(format_from_code(8), None);
+        assert_eq!(format_from_code(8), Some(Format::Wmf));
+        assert_eq!(format_from_code(9), Some(Format::Jpeg));
+        assert_eq!(format_from_code(16), Some(Format::Heic));
+        assert_eq!(format_from_code(17), None);
         assert_eq!(format_from_code(-1), None);
     }
 
@@ -396,7 +408,10 @@ mod tests {
         let names: Vec<&str> = FORMATS.iter().map(|format| format.name()).collect();
         assert_eq!(
             names,
-            ["svg", "emf", "cgm", "pdf", "ps", "png", "dib", "qr"]
+            [
+                "svg", "emf", "cgm", "pdf", "ps", "png", "dib", "qr", "wmf", "jpeg", "webp",
+                "tiff", "gif", "bmp", "avif", "jxl", "heic"
+            ]
         );
     }
 
@@ -409,10 +424,9 @@ mod tests {
                 .map(|format| format.name())
                 .collect();
             assert!(!row.contains(&from.name()), "{from} row names itself");
-            if from == Format::Png || from == Format::Dib {
-                for vector in ["svg", "emf", "cgm", "pdf", "ps"] {
-                    assert!(!row.contains(&vector), "{from} -> {vector} unadvertised");
-                }
+            assert!(!row.contains(&"wmf"), "wmf is source-only and cannot be a target");
+            if from != Format::Svg {
+                assert!(row.contains(&"svg"), "{from} -> svg unadvertised");
             }
         }
     }
@@ -586,11 +600,21 @@ mod tests {
         assert_eq!(status, STATUS_OK);
         let body = unsafe { copy_and_free(&mut out) };
         let matrix: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(matrix["png"], serde_json::json!(["dib", "qr"]));
+        assert_eq!(
+            matrix["png"],
+            serde_json::json!([
+                "svg", "emf", "cgm", "pdf", "ps", "dib", "qr", "jpeg", "webp", "tiff", "gif",
+                "bmp", "avif", "jxl", "heic"
+            ])
+        );
         assert_eq!(
             matrix["qr"],
-            serde_json::json!(["svg", "emf", "cgm", "pdf", "ps", "png", "dib"])
+            serde_json::json!([
+                "svg", "emf", "cgm", "pdf", "ps", "png", "dib", "jpeg", "webp", "tiff", "gif",
+                "bmp", "avif", "jxl", "heic"
+            ])
         );
+        assert_eq!(matrix.as_object().unwrap().len(), 17);
     }
 
     #[test]

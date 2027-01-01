@@ -20,7 +20,7 @@ https://github.com/eikogram/eikogram-svg-ruby/issues/159[eikogram/eikogram-svg-r
 The pairwise vector conversion layer moved to `claricle` in 0.14.0.
 The Ruby API here accepts EMF, EPS, PS and CGM for PDF output only.
 
-The SOTA roadmap (strict mode, JSON batch diagnostics, benchmarks and the other
+The roadmap (strict mode, JSON batch diagnostics, benchmarks and the other
 roadmap features) is developed in `claricle`, not in `eikogram-svg`. Follow
 https://github.com/claricle/claricle/issues/125[claricle/claricle#125] and
 https://github.com/eikogram/eikogram-svg-ruby/issues/114[eikogram/eikogram-svg-ruby#114]

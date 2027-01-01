@@ -5,6 +5,10 @@ require "timeout"
 
 # Keep the fuzz entry point separate from the validator's ordinary unit specs.
 RSpec.describe Eikogram::Svg::Conform::Validator, "#validate" do # rubocop:disable RSpec/SpecFilePathFormat
+  before do
+    skip "worker subprocesses hang on Windows Ruby 4.0" if Gem.win_platform? && RUBY_VERSION.start_with?("4.0")
+  end
+
   let(:seed) { Integer(ENV.fetch("FUZZ_SEED", "16129"), 10) }
   let(:iterations) do
     count = Integer(ENV.fetch("FUZZ_ITERATIONS", "16"), 10)

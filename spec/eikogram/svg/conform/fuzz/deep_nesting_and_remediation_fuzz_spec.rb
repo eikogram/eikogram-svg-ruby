@@ -4,6 +4,10 @@ require "spec_helper"
 require "timeout"
 
 RSpec.describe Eikogram::Svg::Conform::Validator, "#validate" do # rubocop:disable RSpec/SpecFilePathFormat
+  before do
+    skip "worker subprocesses hang on Windows Ruby 4.0" if Gem.win_platform? && RUBY_VERSION.start_with?("4.0")
+  end
+
   let(:validator) { described_class.new }
   let(:seed) { Integer(ENV.fetch("FUZZ_SEED", "16129"), 10) }
   let(:iterations) do

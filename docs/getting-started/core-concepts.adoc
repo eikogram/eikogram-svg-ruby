@@ -28,7 +28,8 @@ Eikogram::Svg::Image
   │   ├── Eikogram::Svg::Cgm
   │   └── Eikogram::Svg::Pdf
   ├── Eikogram::Svg::Datauri
-  └── Eikogram::Svg::Png
+  ├── Eikogram::Svg::Png
+  └── Eikogram::Svg::Gif
 ----
 
 `Eikogram::Svg::Image` owns the lifecycle that every image shares: `content`,
@@ -49,13 +50,17 @@ on later calls.
 `Eikogram::Svg::Cgm` accept `from_path` or `from_content` for direct PDF
 output with `to_pdf`. EPS shares the PostScript implementation.
 
-`Eikogram::Svg::Datauri` wraps a `data:image/svg+xml` URI. `to_vector` decodes
-it to a `Eikogram::Svg::Svg`, and `from_vector` encodes an SVG object back to a
-URI.
+`Eikogram::Svg::Datauri` wraps a data URI. `to_vector` decodes an
+`image/svg+xml` URI to a `Eikogram::Svg::Svg`, an `image/png` URI to a
+`Eikogram::Svg::Png` and an `image/gif` URI to a `Eikogram::Svg::Gif`, and
+`from_vector` encodes an object back to a URI. `Svg.from_node` and
+`SvgMapping` wrap a raster data URI in an SVG `<image>` document.
 
 `Eikogram::Svg::Png` wraps binary PNG bytes: `content`, `mime`, `width`,
-`height`, `size`, `warnings` and `write`. `Eikogram::Svg::Pdf` wraps PDF bytes
-with the same lifecycle.
+`height`, `size`, `warnings` and `write`. `Eikogram::Svg::Gif` wraps binary
+GIF bytes with the same lifecycle and a `to_svg` wrapper embedding the
+original GIF bytes; invalid or truncated GIFs raise `ParsingError`.
+`Eikogram::Svg::Pdf` wraps PDF bytes with the same lifecycle.
 
 == The output stack
 

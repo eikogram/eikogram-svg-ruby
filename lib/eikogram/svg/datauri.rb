@@ -3,13 +3,11 @@ require "base64"
 module Eikogram
   module Svg
     class Datauri < Image
-      REGEX = %r{^
-        data:
+      REGEX = %r{\Adata:
         (?<mimetype>[^;]+);
         (?:charset=[^;]+;)?
         base64,
-        (?<data>.+)
-      $}x
+        (?<data>.+)\z}mx
 
       def self.from_vector(vector)
         mimetype = vector.class.mimetype
@@ -41,7 +39,7 @@ module Eikogram
 
       def to_vector
         match = parse_datauri(@content)
-        content = Base64.strict_decode64(match[:data])
+        content = Base64.strict_decode64(match[:data].gsub(/\s+/, ""))
         image_class = detect_image_class(match[:mimetype])
 
         image_class.from_content(content)
@@ -58,6 +56,8 @@ module Eikogram
 
       def detect_image_class(image_type)
         return Svg if image_type == Svg.mimetype
+        return Png if image_type == Png.mimetype
+        return Gif if image_type == Gif.mimetype
 
         raise ConversionError, "Could not detect image type '#{image_type}'."
       end

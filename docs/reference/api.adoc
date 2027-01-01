@@ -74,10 +74,10 @@ The SVG document model.
 |Builds an SVG object. The content is validated by `SvgInputPolicy`: a DOCTYPE internal subset and external references are rejected.
 
 |`Svg.from_datauri(uri)`
-|Decodes an `image/svg+xml` data URI.
+|Decodes an `image/svg+xml` data URI; wraps an `image/png` or `image/gif` data URI in an `Svg` `<image>` document.
 
 |`Svg.from_node(node)`
-|Builds an SVG object from an XML node (`<svg>` element, `data:` URI or file path `src`).
+|Builds an SVG object from an XML node (`<svg>` element, `data:` URI or file path `src`); a raster data URI becomes an `Svg` `<image>` wrapper.
 
 |`Svg#content` / `Svg#content=(content)`
 |The serialized SVG document.
@@ -119,20 +119,40 @@ method returns an `Eikogram::Svg::Pdf` directly from the parsed input.
 
 == Eikogram::Svg::Datauri
 
-Wraps a `data:image/svg+xml` URI.
+Wraps a data URI (`image/svg+xml`, `image/png` or `image/gif`).
 
 [cols="1,3",options="header"]
 |===
 |Method|Description
 
 |`Datauri.from_vector(vector)` / `Datauri#to_vector`
-|Encodes an SVG object to a URI and decodes a URI to an `Eikogram::Svg::Svg`.
+|Encodes an image object to a URI and decodes a URI to an `Eikogram::Svg::Svg`, `Eikogram::Svg::Png` or `Eikogram::Svg::Gif`.
 
 |`Datauri#mime`, `Datauri#width`, `Datauri#height`
-|The declared media type and the dimensions of the decoded SVG.
+|The declared media type and the dimensions of the decoded image.
 |===
 
-A URI whose media type is not `image/svg+xml` raises `Eikogram::Svg::ConversionError`.
+A URI whose media type is not `image/svg+xml`, `image/png` or `image/gif` raises
+`Eikogram::Svg::ConversionError`. Wrapped base64 payloads with whitespace are
+decoded.
+
+== Eikogram::Svg::Gif
+
+Wraps binary GIF bytes (GIF87a or GIF89a). `Gif#write`, `Gif#path` and
+`Gif#file_size` follow the lifecycle of `Image`. `Gif#mime` is `"image/gif"`;
+`Gif#width` and `Gif#height` read the logical screen descriptor (via
+`ImageSize`). `Gif#to_svg` embeds the original bytes in an SVG `<image>` data
+URI at the GIF dimensions. Invalid or truncated GIFs raise
+`Eikogram::Svg::ParsingError`; `Gif.structure_error(bytes)` reports the reason.
+
+== Eikogram::Svg::Svg#to_png rasterization
+
+`Svg#to_png` renders embedded PNG and GIF data-URI `<image>` elements through
+svgpng. Non-fragment `href`/`xlink:href` attributes on `<a>` elements (for
+example EXPRESS-G hotspot links) are dropped before rendering, since links do
+not affect the pixels; resource references on other elements still go through
+svgpng's reference policy. `Svg#to_pdf` reports `<image>` and `<a>` elements in
+its loss report.
 
 == Eikogram::Svg::Png
 

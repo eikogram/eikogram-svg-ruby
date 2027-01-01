@@ -619,7 +619,10 @@ Eikogram::Svg::Svg.from_path("diagram.svg").write("diagram.svg").path
 ==== Datauri
 
 Also there is the `Eikogram::Svg::Datauri` class which represents SVG images in
-the datauri format.
+the datauri format. It also recognises `image/png` and `image/gif` data URIs:
+`to_vector` decodes them to `Eikogram::Svg::Png` and `Eikogram::Svg::Gif`, and
+`Svg.from_node` / `SvgMapping` wrap a raster data URI in an SVG `<image>`
+document.
 
 Convert an SVG datauri to a plain SVG:
 
@@ -629,6 +632,12 @@ Convert an SVG datauri to a plain SVG:
 uri = "data:image/svg+xml;charset=utf-8;base64,PHN2ZyB4bWxucz0iaHR0 ... GRkYiLz48L3N2Zz4="
 Eikogram::Svg::Datauri.new(uri).to_vector.content
 ----
+
+A legacy EXPRESS-G wrapper (an embedded `data:image/gif` bitmap plus
+hotspot polygons) rasterizes through `to_png`; the renderer ignores the
+non-fragment hotspot `<a>` link targets, and the GIF pixels are drawn at
+the wrapper dimensions. `to_pdf` reports the `<image>` and `<a>` elements
+in its loss report.
 
 Convert an SVG object to its datauri representation:
 

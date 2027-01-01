@@ -16,7 +16,7 @@ module Eikogram
         # share the same finding logic (#attribute_findings, #css_findings,
         # #source_findings).
         class ExternalReferencesRequirement < BaseRequirement
-          ALLOWED_DATA_TYPES = %w[image/png image/jpeg image/svg+xml].freeze
+          ALLOWED_DATA_TYPES = %w[image/png image/jpeg image/gif image/svg+xml].freeze
           URL_ATTRIBUTES = %w[fill stroke filter clip-path mask marker-start
                               marker-mid marker-end cursor].freeze
           SVG_NAMESPACE_ROOT = "svg"

@@ -14,6 +14,8 @@ RSpec.describe Eikogram::Svg::Pdf::Renderer do # rubocop:disable RSpec/SpecFileP
     {
       "svg/action_schemaexpg1.svg" => %w[<style> <image> <a> <a> <a>],
       "svg/action_schemaexpg2.svg" => %w[<style> <image> <a> <a> <a>],
+      "svg/expressg_gif_wrapper.svg" => %w[<image> <a> <a>],
+      "svg/expressg_gif_minimal.svg" => %w[<image> <a>],
       "svg/hotspot.svg" => %w[<a>],
     }
   end

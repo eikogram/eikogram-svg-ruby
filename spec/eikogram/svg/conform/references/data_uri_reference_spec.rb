@@ -22,6 +22,11 @@ RSpec.describe Eikogram::Svg::Conform::References::DataUriReference do
       chunk("IEND", "")
   end
   let(:jpeg) { "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xFF\xD9".b }
+  let(:gif) do
+    Base64.decode64(
+      "R0lGODdhCAAIAIEAAP8AAAAA////AAAAACwAAAAACAAIAAAIIgABCAQQoGCAgQQNIjR4cCBDARAFDJg4IKJEihYpVoyoMSAAOw==",
+    )
+  end
 
   it "decodes base64 and percent-encoded payloads to the same bytes" do
     pct = png.each_byte.map { |b| format("%%%02X", b) }.join
@@ -37,11 +42,21 @@ RSpec.describe Eikogram::Svg::Conform::References::DataUriReference do
     expect(ref("data:,hello").normalized_media_type).to eq("text/plain")
   end
 
-  it "accepts well-formed PNG and JPEG payloads" do
+  it "accepts well-formed PNG, JPEG and GIF payloads" do
     expect(ref("data:image/png;base64,#{Base64.strict_encode64(png)}")
       .raster_error).to be_nil
     expect(ref("data:image/jpeg;base64,#{Base64.strict_encode64(jpeg)}")
       .raster_error).to be_nil
+    expect(ref("data:image/gif;base64,#{Base64.strict_encode64(gif)}")
+      .raster_error).to be_nil
+  end
+
+  it "rejects an invalid or truncated GIF payload" do
+    expect(ref("data:image/gif;base64,#{Base64.strict_encode64('not a gif')}")
+      .raster_error).to include("not a GIF")
+    truncated = gif.byteslice(0, gif.bytesize - 3)
+    expect(ref("data:image/gif;base64,#{Base64.strict_encode64(truncated)}")
+      .raster_error).to include("truncated GIF")
   end
 
   {

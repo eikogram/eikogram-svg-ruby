@@ -157,8 +157,8 @@ module Eikogram
             @decode_error
           end
 
-          # Why the decoded raster payload is not a PNG/JPEG file, or nil.
-          # Only meaningful for image/png and image/jpeg media types.
+          # Why the decoded raster payload is not a PNG/JPEG/GIF file, or nil.
+          # Only meaningful for image/png, image/jpeg and image/gif media types.
           def raster_error
             return decode_error if decode_error
             return "empty payload" if payload.empty?
@@ -166,6 +166,7 @@ module Eikogram
             case normalized_media_type
             when "image/png" then png_error(payload)
             when "image/jpeg" then jpeg_error(payload)
+            when "image/gif" then Gif.structure_error(payload)
             end
           end
 

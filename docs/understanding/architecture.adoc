@@ -26,15 +26,18 @@ Eikogram::Svg::Image
   │   │   └── Eikogram::Svg::Eps
   │   ├── Eikogram::Svg::Cgm
   │   └── Eikogram::Svg::Pdf
+  ├── Eikogram::Svg::Datauri
   ├── Eikogram::Svg::Png
-  └── Eikogram::Svg::Datauri
+  └── Eikogram::Svg::Gif
 ----
 
 `Image` owns the shared file lifecycle. `Vector` adds the vector properties
 (`mime`, `width`, `height`, `to_uri`, `from_datauri`). `Svg` is the SVG document
 model and supports PNG and PDF output. `Emf`, `Ps`, `Eps` and `Cgm` support
-direct PDF output. `Png` and `Pdf` are the output wrappers.
-`Datauri` wraps an SVG data URI.
+direct PDF output. `Png`, `Gif` and `Pdf` are the output wrappers.
+`Datauri` wraps a data URI and decodes to the matching model (`Svg`, `Png` or
+`Gif`); a raster data URI is embedded in an SVG `<image>` wrapper by
+`Svg.from_node` and `SvgMapping`.
 
 The other public modules and classes of `Eikogram::Svg` are:
 

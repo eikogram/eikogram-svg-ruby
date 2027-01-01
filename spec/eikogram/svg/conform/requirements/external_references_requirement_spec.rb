@@ -26,6 +26,16 @@ RSpec.describe Eikogram::Svg::Conform::Requirements::ExternalReferencesRequireme
     "data:image/svg+xml;base64,#{Base64.strict_encode64(inner)}"
   end
 
+  def gif
+    Base64.decode64(
+      "R0lGODdhCAAIAIEAAP8AAAAA////AAAAACwAAAAACAAIAAAIIgABCAQQoGCAgQQNIjR4cCBDARAFDJg4IKJEihYpVoyoMSAAOw==",
+    )
+  end
+
+  def gif_data_uri
+    "data:image/gif;base64,#{Base64.strict_encode64(gif)}"
+  end
+
   {
     "same-document href" => ['<use href="#a"/>', 0],
     "same-document xlink:href" => ['<use xlink:href="#a"/>', 0],
@@ -56,6 +66,24 @@ RSpec.describe Eikogram::Svg::Conform::Requirements::ExternalReferencesRequireme
       expect(dom(xml).errors.size).to eq(count)
       expect(sax(xml).errors.map(&:message)).to eq(dom(xml).errors.map(&:message))
     end
+  end
+
+  it "accepts a self-contained GIF data URL and rejects a truncated GIF payload" do
+    xml = svg(%(<image href="#{gif_data_uri}"/>))
+    expect(dom(xml).errors).to be_empty
+    expect(sax(xml).errors).to be_empty
+
+    truncated = gif.byteslice(0, gif.bytesize - 3)
+    bad_uri = "data:image/gif;base64,#{Base64.strict_encode64(truncated)}"
+    errors = sax(svg(%(<image href="#{bad_uri}"/>))).errors
+    expect(errors.size).to eq(1)
+    expect(errors.first.message).to include("invalid image/gif payload: truncated GIF")
+  end
+
+  it "accepts an SVG data URL embedding a GIF data URL" do
+    inner = %(<svg xmlns="http://www.w3.org/2000/svg"><image href="#{gif_data_uri}"/></svg>)
+
+    expect(sax(svg(%(<image href="#{b64_svg(inner)}"/>))).errors).to be_empty
   end
 
   it "reports xml-stylesheet processing instructions from the source" do

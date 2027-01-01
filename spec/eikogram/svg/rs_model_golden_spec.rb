@@ -22,8 +22,8 @@ RSpec.describe "vectory-rs golden corpus parity" do
     .reject { |path| path.include?("/spec/fixtures/conform/") }
 
   it "has goldens for every parseable corpus file" do
-    expect(goldens.size).to eq(52)
-    expect(corpus.size).to eq(54)
+    expect(goldens.size).to eq(54)
+    expect(corpus.size).to eq(56)
   end
 
   goldens.each do |golden|

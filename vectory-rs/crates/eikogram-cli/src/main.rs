@@ -9,7 +9,7 @@ use eikogram_cli::{
 };
 
 const USAGE: &str = "\
-eikogram — validate vector graphics files (SVG, PDF, CGM, EMF, PostScript)
+eikogram — validate graphics files (SVG, PDF, CGM, EMF, PostScript/EPS, PNG)
 
 USAGE:
   eikogram validate FILE... [--profile NAME] [--json]

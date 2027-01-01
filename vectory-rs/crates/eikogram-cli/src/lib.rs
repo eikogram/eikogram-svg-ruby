@@ -1,21 +1,27 @@
 //! # eikogram-cli — the `eikogram` command
 //!
-//! The vector-family command-line tool (eikogram/eikogram-svg-ruby#177).
+//! The eikogram command-line tool (eikogram/eikogram-svg-ruby#177).
 //! `eikogram validate FILE...` detects a file's format from its bytes
-//! (SVG, PDF, CGM, EMF, PostScript/EPS) and runs the Rust validator the
-//! family crates provide for it:
+//! (SVG, PDF, CGM, EMF, PostScript/EPS, PNG) and runs the format's Rust
+//! conformance lens through `claricle::conform`:
 //!
-//! | format | Rust validator | profiles |
+//! | format | Rust lens (via `claricle::conform`) | profiles |
 //! |---|---|---|
-//! | `pdf` | `eikogram-pdf` (`conform`, via `claricle::conform`) | `pdfa4`, `pdfua2`, `wtpdf` |
-//! | `cgm` | `eikogram-cgm` (`conform`, via `claricle::conform`, WebCGM 2.1) | `webcgm21` |
-//! | `svg` | none yet — the Ruby gem `eikogram-svg-conform` | — |
-//! | `emf` | none yet — the Ruby gem `eikogram-emf` | — |
-//! | `postscript` | none yet — the Ruby gem `eikogram-ps` | — |
+//! | `svg` | `eikogram-svg::conform` | `svg_2_secure_static` (default), `svg-secure-static` |
+//! | `pdf` | `eikogram-pdf::conform` | `pdfa4`, `pdfua2`, `wtpdf`; default `structural` |
+//! | `cgm` | `eikogram-cgm::conform` | `webcgm21` (default) |
+//! | `emf` | `claricle::emf_conform` | `emf` (default), `emf-strict`, `emf-tolerant` |
+//! | `postscript` | `eikogram-ps::conform` | `postscript-level-1`, `postscript-level-2`, `postscript-level-3`; default resolves the document's `%%LanguageLevel` |
+//! | `png` | `claricle::png_conform` | `png` (default), `png-1.2`, `png1` |
 //!
-//! Where no Rust validator exists the report says `no_validator` — it
-//! never pretends success — includes the parse-level check, and the
-//! command exits 2.
+//! WMF has no Rust conform lens in the hub and is not detected; WMF bytes
+//! answer `format not detected` and exit 2.
+//!
+//! The hub's error variants map to the CLI's report model: `Decode` is a
+//! nonconformant report carrying a `<format>.parse` diagnostic,
+//! `UnknownProfile` and `NoConformLens` are could-not-validate reports
+//! (exit 2). A diagnostics-v1 report's errors decide conformant (0) or
+//! nonconformant (1); warnings do not fail a file.
 //!
 //! ## Exit codes
 //!
@@ -26,7 +32,7 @@
 
 use std::fmt::Write as _;
 
-/// The vector formats the CLI detects from content.
+/// The formats the CLI detects from content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Svg,
@@ -34,16 +40,18 @@ pub enum Format {
     Cgm,
     Emf,
     PostScript,
+    Png,
 }
 
 impl Format {
     /// Every format, in the order `eikogram formats` prints them.
-    pub const ALL: [Format; 5] = [
+    pub const ALL: [Format; 6] = [
         Format::Svg,
         Format::Pdf,
         Format::Cgm,
         Format::Emf,
         Format::PostScript,
+        Format::Png,
     ];
 
     /// The format's report name.
@@ -55,6 +63,7 @@ impl Format {
             Format::Cgm => "cgm",
             Format::Emf => "emf",
             Format::PostScript => "postscript",
+            Format::Png => "png",
         }
     }
 
@@ -67,28 +76,34 @@ impl Format {
             Format::Cgm => &["cgm"],
             Format::Emf => &["emf"],
             Format::PostScript => &["ps", "eps"],
+            Format::Png => &["png"],
         }
     }
 
-    /// The family crate that provides the Rust validator, when one exists.
+    /// The Rust conformance lens the hub composes for this format, when the
+    /// hub has one.
     #[must_use]
     pub fn rust_validator(self) -> Option<&'static str> {
         match self {
+            Format::Svg => Some("eikogram-svg::conform"),
             Format::Pdf => Some("eikogram-pdf::conform"),
             Format::Cgm => Some("eikogram-cgm::conform"),
-            Format::Svg | Format::Emf | Format::PostScript => None,
+            Format::Emf => Some("claricle::emf_conform"),
+            Format::PostScript => Some("eikogram-ps::conform"),
+            Format::Png => Some("claricle::png_conform"),
         }
     }
 
-    /// The Rust crate's name (or the crate that carries the validator).
+    /// The Rust crate that carries this format's conformance lens.
     #[must_use]
     pub fn rust_crate(self) -> &'static str {
         match self {
             Format::Svg => "eikogram-svg",
             Format::Pdf => "eikogram-pdf",
             Format::Cgm => "eikogram-cgm",
-            Format::Emf => "eikogram-emf",
+            Format::Emf => "claricle",
             Format::PostScript => "eikogram-ps",
+            Format::Png => "claricle",
         }
     }
 
@@ -101,6 +116,35 @@ impl Format {
             Format::Cgm => "eikogram-cgm",
             Format::Emf => "eikogram-emf",
             Format::PostScript => "eikogram-ps",
+            Format::Png => "claricle",
+        }
+    }
+
+    /// The format's counterpart on the hub boundary, the input to
+    /// `claricle::conform`.
+    #[must_use]
+    pub fn hub_format(self) -> claricle::Format {
+        match self {
+            Format::Svg => claricle::Format::Svg,
+            Format::Pdf => claricle::Format::Pdf,
+            Format::Cgm => claricle::Format::Cgm,
+            Format::Emf => claricle::Format::Emf,
+            Format::PostScript => claricle::Format::Ps,
+            Format::Png => claricle::Format::Png,
+        }
+    }
+
+    /// The report name of the hub's default profile when `--profile` is
+    /// omitted. PostScript's default is resolved from the document's
+    /// `%%LanguageLevel` header and reported from the hub's report.
+    fn default_profile(self) -> &'static str {
+        match self {
+            Format::Svg => "svg_2_secure_static",
+            Format::Pdf => "structural",
+            Format::Cgm => "webcgm21",
+            Format::Emf => "emf",
+            Format::PostScript => "postscript-level-3",
+            Format::Png => "png",
         }
     }
 }
@@ -113,8 +157,19 @@ pub struct Profile {
     pub description: &'static str,
 }
 
-/// Every profile the Rust validators expose.
-pub const PROFILES: [Profile; 4] = [
+/// Every profile the Rust conformance lenses accept, mirroring the hub's
+/// `conform_profiles` list per format.
+pub const PROFILES: [Profile; 15] = [
+    Profile {
+        format: Format::Svg,
+        name: "svg_2_secure_static",
+        description: "SVG 2 secure static mode (default)",
+    },
+    Profile {
+        format: Format::Svg,
+        name: "svg-secure-static",
+        description: "Alias of svg_2_secure_static",
+    },
     Profile {
         format: Format::Pdf,
         name: "pdfa4",
@@ -133,7 +188,52 @@ pub const PROFILES: [Profile; 4] = [
     Profile {
         format: Format::Cgm,
         name: "webcgm21",
-        description: "WebCGM 2.1 profile of ISO/IEC 8632",
+        description: "WebCGM 2.1 profile of ISO/IEC 8632 (default)",
+    },
+    Profile {
+        format: Format::Emf,
+        name: "emf",
+        description: "EMF structural profile (MS-EMF, default)",
+    },
+    Profile {
+        format: Format::Emf,
+        name: "emf-strict",
+        description: "EMF strict profile (MS-EMF)",
+    },
+    Profile {
+        format: Format::Emf,
+        name: "emf-tolerant",
+        description: "EMF tolerant profile (MS-EMF)",
+    },
+    Profile {
+        format: Format::PostScript,
+        name: "postscript-level-1",
+        description: "PostScript Language Level 1",
+    },
+    Profile {
+        format: Format::PostScript,
+        name: "postscript-level-2",
+        description: "PostScript Language Level 2",
+    },
+    Profile {
+        format: Format::PostScript,
+        name: "postscript-level-3",
+        description: "PostScript Language Level 3",
+    },
+    Profile {
+        format: Format::Png,
+        name: "png",
+        description: "PNG 1.2 profile (ISO/IEC 15948:2004, default)",
+    },
+    Profile {
+        format: Format::Png,
+        name: "png-1.2",
+        description: "Alias of png",
+    },
+    Profile {
+        format: Format::Png,
+        name: "png1",
+        description: "Alias of png",
     },
 ];
 
@@ -263,13 +363,19 @@ pub fn exit_code(reports: &[FileReport]) -> u8 {
 /// The most bytes the SVG probe reads looking for the root element.
 const SVG_PROLOG_BYTES: usize = 8192;
 
+/// The PNG file signature (8 bytes).
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+
 /// The DOS EPS binary-wrapper signature.
 const DOS_EPS_SIGNATURE: [u8; 4] = [0xC5, 0xD0, 0xD3, 0xC6];
 
-/// Detect a vector format from the leading bytes. `None` means no
-/// supported format matched.
+/// Detect a format from the leading bytes. `None` means no supported
+/// format matched. WMF is not detected: the hub has no WMF conform lens.
 #[must_use]
 pub fn detect(bytes: &[u8]) -> Option<Format> {
+    if bytes.starts_with(&PNG_SIGNATURE) {
+        return Some(Format::Png);
+    }
     if bytes.starts_with(b"%PDF-") {
         return Some(Format::Pdf);
     }
@@ -363,7 +469,7 @@ fn looks_like_cgm(bytes: &[u8]) -> bool {
 }
 
 /// Validate one file's bytes, detecting its format from content and
-/// running the Rust validator that exists for that format.
+/// running the Rust conformance lens through `claricle::conform`.
 #[must_use]
 pub fn validate_bytes(path: &str, bytes: &[u8], profile: Option<&str>) -> FileReport {
     let Some(format) = detect(bytes) else {
@@ -371,90 +477,61 @@ pub fn validate_bytes(path: &str, bytes: &[u8], profile: Option<&str>) -> FileRe
             path,
             None,
             profile.map(str::to_string),
-            "format not detected (expected SVG, PDF, CGM, EMF or PostScript/EPS bytes)".to_string(),
+            "format not detected (expected SVG, PDF, CGM, EMF, PostScript/EPS or PNG bytes)"
+                .to_string(),
         );
     };
-    match format {
-        Format::Pdf => validate_pdf(path, bytes, profile),
-        Format::Cgm => validate_cgm(path, bytes, profile),
-        Format::Svg | Format::Emf | Format::PostScript => {
-            no_validator_report(path, format, bytes, profile)
-        }
-    }
-}
-
-fn validate_pdf(path: &str, bytes: &[u8], profile: Option<&str>) -> FileReport {
-    validate_with_conform(
-        path,
-        Format::Pdf,
-        bytes,
-        profile,
-        profile.unwrap_or("structural"),
-        "pdf.parse",
-    )
-}
-
-fn validate_cgm(path: &str, bytes: &[u8], profile: Option<&str>) -> FileReport {
-    validate_with_conform(
-        path,
-        Format::Cgm,
-        bytes,
-        profile,
-        profile.unwrap_or("webcgm21"),
-        "cgm.parse",
-    )
+    validate_format(path, format, bytes, profile)
 }
 
 /// Run the format's Rust conformance lens through `claricle::conform` and
 /// adapt its diagnostics-v1 report to the CLI's report model.
-fn validate_with_conform(
-    path: &str,
-    format: Format,
-    bytes: &[u8],
-    profile: Option<&str>,
-    profile_name: &str,
-    parse_code: &str,
-) -> FileReport {
-    let hub_format = match format {
-        Format::Pdf => claricle::Format::Pdf,
-        Format::Cgm => claricle::Format::Cgm,
-        Format::Svg | Format::Emf | Format::PostScript => {
-            return no_validator_report(path, format, bytes, profile)
+fn validate_format(path: &str, format: Format, bytes: &[u8], profile: Option<&str>) -> FileReport {
+    match claricle::conform(bytes, format.hub_format(), profile) {
+        Ok(report) => {
+            let profile_name = match (profile, format) {
+                (Some(name), _) => name.to_string(),
+                (None, Format::PostScript) => report.profile.id.clone(),
+                (None, _) => format.default_profile().to_string(),
+            };
+            FileReport {
+                path: path.to_string(),
+                format: Some(format),
+                profile: Some(profile_name),
+                status: if report.is_valid() {
+                    Status::Conformant
+                } else {
+                    Status::Nonconformant
+                },
+                diagnostics: report.diagnostics().iter().map(lens_diagnostic).collect(),
+                note: None,
+            }
         }
-    };
-    match claricle::conform(bytes, hub_format, profile) {
-        Ok(report) => FileReport {
-            path: path.to_string(),
-            format: Some(format),
-            profile: Some(profile_name.to_string()),
-            status: if report.is_valid() {
-                Status::Conformant
-            } else {
-                Status::Nonconformant
-            },
-            diagnostics: report.diagnostics().iter().map(lens_diagnostic).collect(),
-            note: None,
-        },
-        Err(claricle::Error::UnknownProfile { profile, .. }) => {
-            profile_error(path, format, &profile)
-        }
+        Err(claricle::Error::UnknownProfile {
+            profile: unknown, ..
+        }) => profile_error(path, format, &unknown),
         Err(claricle::Error::Decode { detail, .. }) => FileReport {
             path: path.to_string(),
             format: Some(format),
-            profile: Some(profile_name.to_string()),
+            profile: Some(
+                profile
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format.default_profile().to_string()),
+            ),
             status: Status::Nonconformant,
             diagnostics: vec![Diagnostic {
-                code: parse_code.to_string(),
+                code: format!("{}.parse", format.name()),
                 severity: Severity::Error,
                 message: detail,
                 offset: None,
             }],
             note: None,
         },
+        Err(claricle::Error::NoConformLens { .. }) => no_validator_report(path, format, profile),
         Err(error) => FileReport::error(
             path,
             Some(format),
-            Some(profile_name.to_string()),
+            profile.map(str::to_string),
             error.to_string(),
         ),
     }
@@ -483,16 +560,10 @@ fn lens_offset(location: &claricle::lens_core::Location) -> Option<usize> {
     }
 }
 
-fn no_validator_report(
-    path: &str,
-    format: Format,
-    bytes: &[u8],
-    profile: Option<&str>,
-) -> FileReport {
+fn no_validator_report(path: &str, format: Format, profile: Option<&str>) -> FileReport {
     if let Some(name) = profile {
         return profile_error(path, format, name);
     }
-    let parse = parse_check(format, bytes);
     FileReport {
         path: path.to_string(),
         format: Some(format),
@@ -500,39 +571,10 @@ fn no_validator_report(
         status: Status::NoValidator,
         diagnostics: Vec::new(),
         note: Some(format!(
-            "no Rust conformance validator for {}; the Ruby gem {} supplies the validation lens \
-             (parse check: {})",
+            "no Rust conformance validator for {}; the Ruby gem {} supplies the validation lens",
             format.name(),
-            format.ruby_validator(),
-            parse
+            format.ruby_validator()
         )),
-    }
-}
-
-fn parse_check(format: Format, bytes: &[u8]) -> String {
-    match format {
-        Format::Svg => {
-            let text = String::from_utf8_lossy(bytes);
-            if let Err(error) = eikogram_svg::input_policy::validate(&text) {
-                return format!("failed: {error}");
-            }
-            match eikogram_svg::decode(&text) {
-                Ok(_) => "ok".to_string(),
-                Err(error) => format!("failed: {error}"),
-            }
-        }
-        Format::Emf => match eikogram_emf::parse(bytes, &eikogram_emf::ParseLimits::default()) {
-            Ok(document) => format!("ok, {} parse diagnostic(s)", document.diagnostics().len()),
-            Err(error) => format!("failed: {error}"),
-        },
-        Format::PostScript => {
-            let source = String::from_utf8_lossy(bytes);
-            match eikogram_ps::Document::parse(&source) {
-                Ok(document) => format!("ok, {} page(s)", document.pages.len()),
-                Err(error) => format!("failed: {error}"),
-            }
-        }
-        Format::Pdf | Format::Cgm => "not applicable".to_string(),
     }
 }
 
@@ -662,7 +704,7 @@ pub fn render_formats_text() -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "{:<12}{:<14}{:<28}{:<28}RUBY VALIDATOR",
+        "{:<12}{:<14}{:<28}{:<60}RUBY VALIDATOR",
         "FORMAT", "EXTENSIONS", "RUST VALIDATOR", "PROFILES"
     );
     for format in Format::ALL {
@@ -676,7 +718,7 @@ pub fn render_formats_text() -> String {
         };
         let _ = writeln!(
             out,
-            "{:<12}{:<14}{:<28}{:<28}{}",
+            "{:<12}{:<14}{:<28}{:<60}{}",
             format.name(),
             extensions,
             validator,
@@ -719,11 +761,11 @@ pub fn render_formats_json() -> String {
 #[must_use]
 pub fn render_profiles_text() -> String {
     let mut out = String::new();
-    let _ = writeln!(out, "{:<12}{:<12}DESCRIPTION", "FORMAT", "PROFILE");
+    let _ = writeln!(out, "{:<12}{:<22}DESCRIPTION", "FORMAT", "PROFILE");
     for profile in PROFILES {
         let _ = writeln!(
             out,
-            "{:<12}{:<12}{}",
+            "{:<12}{:<22}{}",
             profile.format.name(),
             profile.name,
             profile.description
@@ -805,9 +847,26 @@ mod tests {
     }
 
     #[test]
+    fn detects_png_from_its_signature() {
+        assert_eq!(detect(&PNG_SIGNATURE), Some(Format::Png));
+        let mut png = PNG_SIGNATURE.to_vec();
+        png.extend_from_slice(&[0, 0, 0, 0]);
+        assert_eq!(detect(&png), Some(Format::Png));
+    }
+
+    #[test]
     fn unknown_bytes_are_not_detected() {
         assert_eq!(detect(b""), None);
-        assert_eq!(detect(b"\x89PNG\r\n\x1a\n"), None);
+        assert_eq!(detect(b"GIF89a\x01\x00\x01\x00"), None);
+        assert_eq!(detect(b"not markup at all"), None);
+    }
+
+    #[test]
+    fn wmf_is_not_detected_because_the_hub_has_no_conform_lens() {
+        // Aldus placeable metafile magic.
+        assert_eq!(detect(&[0xD7, 0xCD, 0xC6, 0x9A, 0, 0, 0, 0]), None);
+        // Standard WMF metaheader: type 1, header size 9 words.
+        assert_eq!(detect(&[1, 0, 9, 0, 0, 0, 0, 0]), None);
     }
 
     #[test]
@@ -838,18 +897,81 @@ mod tests {
         assert!(profile_for(Format::Pdf, "pdfa4").is_some());
         assert!(profile_for(Format::Pdf, "webcgm21").is_none());
         assert!(profile_for(Format::Cgm, "webcgm21").is_some());
+        assert!(profile_for(Format::Svg, "svg_2_secure_static").is_some());
         assert!(profile_for(Format::Svg, "base").is_none());
+        assert!(profile_for(Format::Png, "png1").is_some());
+        assert!(profile_for(Format::Png, "svg-secure-static").is_none());
     }
 
     #[test]
     fn formats_and_profiles_render_their_known_names() {
         let formats = render_formats_text();
-        for name in ["svg", "pdf", "cgm", "emf", "postscript"] {
+        for name in ["svg", "pdf", "cgm", "emf", "postscript", "png"] {
             assert!(formats.contains(name), "{formats}");
         }
         let profiles = render_profiles_text();
-        for name in ["pdfa4", "pdfua2", "wtpdf", "webcgm21"] {
+        for name in [
+            "svg_2_secure_static",
+            "svg-secure-static",
+            "pdfa4",
+            "pdfua2",
+            "wtpdf",
+            "webcgm21",
+            "emf",
+            "emf-strict",
+            "emf-tolerant",
+            "postscript-level-1",
+            "postscript-level-2",
+            "postscript-level-3",
+            "png",
+            "png-1.2",
+            "png1",
+        ] {
             assert!(profiles.contains(name), "{profiles}");
         }
+    }
+
+    #[test]
+    fn profile_table_mirrors_the_hub_conform_profiles() {
+        for format in Format::ALL {
+            assert!(format.hub_format().has_conform_lens(), "{}", format.name());
+            assert!(format.rust_validator().is_some(), "{}", format.name());
+            // The hub's `UnknownProfile` display names the lens's whole
+            // profile list (`conform_profiles` is private to the hub), so
+            // probing a bogus profile compares the CLI table with the live
+            // list.
+            let error = claricle::conform(b"", format.hub_format(), Some("__probe__"))
+                .expect_err("a bogus profile is rejected before the bytes are read");
+            assert!(
+                matches!(error, claricle::Error::UnknownProfile { .. }),
+                "{}: {error}",
+                format.name()
+            );
+            let expected = format!("known profiles: {}", known_profiles(format));
+            assert!(
+                error.to_string().contains(&expected),
+                "{}: {error}",
+                format.name()
+            );
+            for profile in PROFILES.iter().filter(|profile| profile.format == format) {
+                if let Err(claricle::Error::UnknownProfile { .. }) =
+                    claricle::conform(b"", format.hub_format(), Some(profile.name))
+                {
+                    panic!(
+                        "{} profile `{}` is not accepted by the hub",
+                        format.name(),
+                        profile.name
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            known_profiles(Format::Emf),
+            claricle::emf_conform::known_profiles().join(", ")
+        );
+        assert_eq!(
+            known_profiles(Format::Png),
+            claricle::png_conform::known_profiles().join(", ")
+        );
     }
 }

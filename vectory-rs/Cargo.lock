@@ -412,8 +412,6 @@ dependencies = [
  "claricle",
  "eikogram-emf",
  "eikogram-pdf",
- "eikogram-ps",
- "eikogram-svg",
  "serde_json",
 ]
 

@@ -312,6 +312,10 @@ module Eikogram
             raise ParseError, "SVG input has invalid #{@content.encoding} encoding"
           end
 
+          if (issue = XmlWellFormedness.check(@content))
+            raise ParseError, issue.message
+          end
+
           begin
             # Parse with the native engine: the Moxml strict lane's Ruby
             # pre-validator exhausts the stack, the entity budget or memory

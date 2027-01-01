@@ -112,6 +112,7 @@ module Eikogram
       autoload :ReportComparator,
                File.expand_path("conform/report_comparator", __dir__)
       autoload :NamespaceRemediation, "eikogram/svg/conform/namespace_remediation"
+      autoload :XmlWellFormedness, "eikogram/svg/conform/xml_well_formedness"
       autoload :Cli, "eikogram/svg/conform/cli"
 
       # Autoload command classes

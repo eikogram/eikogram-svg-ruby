@@ -44,6 +44,11 @@ module Eikogram
             return handler.result
           end
 
+          if (issue = XmlWellFormedness.check(@content))
+            handler.add_parse_error(ArgumentError.new(issue.message))
+            return handler.result
+          end
+
           begin
             input = SaxEntityGuard.prepare(@content)
             Leptris::XML::SAX::Parser.new(handler).parse(input)

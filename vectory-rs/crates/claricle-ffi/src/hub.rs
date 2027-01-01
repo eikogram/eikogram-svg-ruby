@@ -424,7 +424,10 @@ mod tests {
                 .map(|format| format.name())
                 .collect();
             assert!(!row.contains(&from.name()), "{from} row names itself");
-            assert!(!row.contains(&"wmf"), "wmf is source-only and cannot be a target");
+            assert!(
+                !row.contains(&"wmf"),
+                "wmf is source-only and cannot be a target"
+            );
             if from != Format::Svg {
                 assert!(row.contains(&"svg"), "{from} -> svg unadvertised");
             }

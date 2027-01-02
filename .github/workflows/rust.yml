@@ -21,7 +21,7 @@ jobs:
       - name: Set up Ruby for the dependency-direction guard
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: "4.1"
 
       - name: Check dependency direction
         working-directory: .

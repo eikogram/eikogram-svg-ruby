@@ -2,7 +2,11 @@
 
 All notable changes to `eikogram-svg` will be documented in this file.
 
-== [Unreleased]
+== [0.14.13] — 2027-01-02
+
+=== Changed
+
+* Allow `moxml ~> 0.7` and `lutaml ~> 0.12` for the Metanorma moxml 0.7 / LutaML 0.12.90 stack.
 
 === Added
 
